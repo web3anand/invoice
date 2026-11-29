@@ -15,6 +15,7 @@ import {
   nextBillNumber,
   sameCustomer,
   sampleBill,
+  safeUUID,
   splitBuyer,
   todayISO,
 } from "@/features/bills/model";
@@ -68,7 +69,7 @@ function touch(bill: Bill, patch: Partial<Bill>): Bill {
 
 function normalizeSize(raw: Partial<SizePart> | undefined): SizePart {
   return {
-    id: raw?.id || crypto.randomUUID(),
+    id: raw?.id || safeUUID(),
     size: typeof raw?.size === "string" ? raw.size : "",
     quantity: raw?.quantity?.trim() ? raw.quantity : "1",
   };
@@ -82,7 +83,7 @@ function normalizeLine(raw: (Partial<Line> & { size?: string }) | undefined): Li
       ? [normalizeSize({ size: legacySize, quantity: raw?.quantity })]
       : [];
   return {
-    id: raw?.id || crypto.randomUUID(),
+    id: raw?.id || safeUUID(),
     description: raw?.description ?? "",
     hsn: typeof raw?.hsn === "string" ? raw.hsn : "",
     sizes,
@@ -91,14 +92,15 @@ function normalizeLine(raw: (Partial<Line> & { size?: string }) | undefined): Li
     sqft: raw?.sqft ?? "-",
     manual: Boolean(raw?.manual),
     manualAmount: raw?.manualAmount ?? "",
+    ...(raw?.charge === "sqft" || raw?.charge === "fixed" ? { charge: raw.charge } : {}),
   };
 }
 
 function cloneLines(lines: Line[]): Line[] {
   return lines.map((line) => ({
     ...line,
-    id: crypto.randomUUID(),
-    sizes: line.sizes.map((part) => ({ ...part, id: crypto.randomUUID() })),
+    id: safeUUID(),
+    sizes: line.sizes.map((part) => ({ ...part, id: safeUUID() })),
   }));
 }
 
@@ -131,6 +133,7 @@ function normalizeBill(raw: Partial<Bill> | undefined, fallback: Bill): Bill {
     vehicleNumber: typeof raw.vehicleNumber === "string" ? raw.vehicleNumber : "",
     destination: typeof raw.destination === "string" ? raw.destination : "",
     copyType: raw.copyType === "transport" ? "transport" : "original",
+    gstEnabled: raw.gstEnabled === true,
     lines: lines.length ? lines : [blankLine(kind)],
     advance: typeof raw.advance === "string" ? raw.advance : "",
     updatedAt: typeof raw.updatedAt === "number" ? raw.updatedAt : Date.now(),
@@ -146,7 +149,7 @@ function rememberCustomer(customers: Customer[], docs: Bill[], bill: Bill): { cu
   if (current) {
     const shared = docs.some((doc) => doc.id !== bill.id && doc.customerId === current.id);
     if (shared && !sameCustomer(current.name, name)) {
-      const created: Customer = { id: crypto.randomUUID(), ...details };
+      const created: Customer = { id: safeUUID(), ...details };
       return { customers: [...customers, created], bill: { ...bill, customerId: created.id } };
     }
     if (exact && exact.id !== current.id) {
@@ -158,7 +161,7 @@ function rememberCustomer(customers: Customer[], docs: Bill[], bill: Bill): { cu
     };
   }
   if (exact) return { customers, bill: { ...bill, customerId: exact.id } };
-  const created: Customer = { id: crypto.randomUUID(), ...details };
+  const created: Customer = { id: safeUUID(), ...details };
   return { customers: [...customers, created], bill: { ...bill, customerId: created.id } };
 }
 
@@ -199,7 +202,19 @@ export const useBills = create<BillsState>()(
           let customers = s.customers;
           const docs = s.docs.map((doc) => {
             if (doc.id !== s.activeId) return doc;
-            const next = touch(doc, patch);
+            const kindChanged = patch.kind !== undefined && patch.kind !== doc.kind && !("number" in patch);
+            const next = touch(
+              doc,
+              kindChanged && patch.kind
+                ? {
+                    ...patch,
+                    number: nextBillNumber(
+                      [...s.docs.filter((item) => item.id !== doc.id), ...s.trashed],
+                      patch.kind,
+                    ),
+                  }
+                : patch,
+            );
             if (!touchesCustomer) return next;
             const synced = rememberCustomer(customers, s.docs, next);
             customers = synced.customers;
@@ -275,7 +290,7 @@ export const useBills = create<BillsState>()(
         if (!previous) return;
         const bill: Bill = {
           ...previous,
-          id: crypto.randomUUID(),
+          id: safeUUID(),
           kind: current.kind,
           date: todayISO(),
           number: nextBillNumber([...get().docs, ...get().trashed], current.kind),
@@ -291,8 +306,10 @@ export const useBills = create<BillsState>()(
         if (!current) return;
         const copy: Bill = {
           ...current,
-          id: crypto.randomUUID(),
+          id: safeUUID(),
+          date: todayISO(),
           number: nextBillNumber([...get().docs, ...get().trashed], current.kind),
+          advance: "",
           copyType: "original",
           lines: cloneLines(current.lines),
           updatedAt: Date.now(),
@@ -332,7 +349,7 @@ export const useBills = create<BillsState>()(
         }),
       selectBill: (id) => set({ activeId: id }),
       loadSample: () => {
-        const bill = sampleBill(crypto.randomUUID(), crypto.randomUUID());
+        const bill = sampleBill(safeUUID(), safeUUID());
         bill.number = nextBillNumber([...get().docs, ...get().trashed], "invoice");
         bill.updatedAt = Date.now();
         set((s) => ({ docs: [bill, ...s.docs], activeId: bill.id }));

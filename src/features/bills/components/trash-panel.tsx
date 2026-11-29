@@ -1,12 +1,11 @@
 import { useState } from "react";
-import { Archive, ArchiveRestore, Trash2, X } from "lucide-react";
+import { ArchiveRestore, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { billGrandTotal, docTitle, pdfFileName } from "@/features/bills/model";
 import { formatDocDate, formatInr } from "@/features/bills/money";
 import { useBills } from "@/features/bills/store";
+import { btnSmall, backLink } from "@/features/bills/components/ui";
 
-const btnGhost =
-  "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl border border-line/85 bg-surface/90 px-3 text-xs font-semibold text-ink shadow-[0_1px_2px_rgba(0,0,0,0.04),inset_0_1px_0_rgba(255,255,255,0.8)] transition-all duration-200 hover:border-olive/40 hover:bg-hover active:scale-[0.97] active:bg-active disabled:opacity-40";
 
 function when(epoch: number): string {
   if (!epoch) return "";
@@ -19,7 +18,13 @@ function when(epoch: number): string {
   });
 }
 
-export function TrashPanel({ onRestored }: { onRestored: () => void }) {
+export function TrashPanel({
+  onRestored,
+  onBack,
+}: {
+  onRestored: () => void;
+  onBack?: () => void;
+}) {
   const trashed = useBills((s) => s.trashed);
   const restoreBill = useBills((s) => s.restoreBill);
   const deleteBillForever = useBills((s) => s.deleteBillForever);
@@ -27,29 +32,33 @@ export function TrashPanel({ onRestored }: { onRestored: () => void }) {
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-4 pb-6 sm:px-6 md:pb-10">
+      {onBack ? (
+        <button
+          type="button"
+          onClick={onBack}
+          className={backLink}
+        >
+          ← Bills
+        </button>
+      ) : null}
       <section>
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="text-2xl font-bold tracking-tight text-ink">Trash</h2>
+            <h2 className="text-xl font-semibold tracking-tight text-ink">Trash</h2>
             <p className="mt-0.5 text-sm text-muted">
-              Archived invoices and quotations. You can restore them to active bills or permanently remove them.
+              Restore a bill or delete it for good.
             </p>
           </div>
           {trashed.length > 0 ? (
-            <span className="rounded-full border border-line bg-surface px-2.5 py-1 text-xs font-medium text-muted shadow-2xs">
-              {trashed.length} archived
-            </span>
+            <span className="text-sm tabular-nums text-muted">{trashed.length}</span>
           ) : null}
         </div>
 
         {trashed.length === 0 ? (
-          <div className="mt-4 rounded-3xl border border-dashed border-line bg-surface p-8 text-center shadow-2xs">
-            <div className="mx-auto grid size-12 place-items-center rounded-2xl bg-cream text-olive shadow-2xs">
-              <Archive className="size-6" />
-            </div>
-            <h3 className="mt-3 text-base font-semibold text-ink">Trash is empty</h3>
+          <div className="mt-4 rounded-3xl border border-dashed border-line p-8 text-center">
+            <h3 className="text-base font-semibold text-ink">Trash is empty</h3>
             <p className="mt-1 text-sm text-muted max-w-xs mx-auto">
-              Any deleted invoices, quotations or tax bills will appear here before permanent deletion.
+              Bills you delete land here first.
             </p>
           </div>
         ) : (
@@ -57,41 +66,41 @@ export function TrashPanel({ onRestored }: { onRestored: () => void }) {
             {trashed.map((doc) => {
               const kindBadge =
                 doc.kind === "gst"
-                  ? { label: "GST Tax", cls: "bg-emerald-50 text-emerald-800 border-emerald-200" }
+                  ? { label: "GST", cls: "bg-emerald-50 text-emerald-800" }
                   : doc.kind === "quotation"
-                    ? { label: "Quote", cls: "bg-amber-50 text-amber-800 border-amber-200" }
-                    : { label: "Invoice", cls: "bg-brass/10 text-brass border-brass/20" };
+                    ? { label: "Quote", cls: "bg-amber-50 text-amber-800" }
+                    : { label: "Invoice", cls: "bg-tint text-accent" };
 
               return (
                 <li
                   key={doc.id}
-                  className="beui-card rounded-2xl p-4 transition-all duration-200 hover:border-olive/40 hover:shadow-xs"
+                  className="rounded-3xl bg-surface p-5 sm:p-6"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className={`inline-flex items-center rounded-md border px-1.5 py-0.2 text-[10px] font-semibold ${kindBadge.cls}`}>
-                          {kindBadge.label} #{doc.number || "Draft"}
+                        <span className={`rounded-full px-2 py-1 text-[11px] font-semibold leading-none ${kindBadge.cls}`}>
+                          {kindBadge.label} {doc.number || "draft"}
                         </span>
-                        <span className="text-[11px] text-muted">
+                        <span className="text-xs text-muted">
                           {formatDocDate(doc.date)}
                         </span>
                       </div>
-                      <p className="mt-1 truncate text-base font-semibold text-ink">
+                      <p className="mt-1 truncate text-sm font-medium text-ink">
                         {doc.customerName.trim() || doc.buyer.trim() || "No customer specified"}
                       </p>
                       <p className="text-xs text-muted">
                         Deleted {when(doc.updatedAt)}
                       </p>
                     </div>
-                    <span className="shrink-0 text-base font-bold tabular-nums text-ink">
+                    <span className="shrink-0 text-sm font-semibold tabular-nums text-ink">
                       {formatInr(billGrandTotal(doc))}
                     </span>
                   </div>
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-2.5">
+                  <div className="mt-3 grid grid-cols-2 gap-2 border-t border-line/70 pt-3 sm:flex sm:flex-wrap sm:items-center sm:justify-between sm:pt-2.5">
                     <button
                       type="button"
-                      className={btnGhost}
+                      className={`${btnSmall} max-sm:min-h-10`}
                       onClick={() => {
                         restoreBill(doc.id);
                         toast(`${pdfFileName(doc)} restored`, {
@@ -101,13 +110,13 @@ export function TrashPanel({ onRestored }: { onRestored: () => void }) {
                       }}
                     >
                       <ArchiveRestore className="size-3.5" aria-hidden="true" />
-                      Restore bill
+                      Restore
                     </button>
                     {confirmId === doc.id ? (
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 max-sm:min-w-0">
                         <button
                           type="button"
-                          className="inline-flex min-h-8 items-center rounded-lg bg-danger-soft px-2.5 text-xs font-semibold text-danger active:scale-95"
+                          className="inline-flex min-h-10 flex-1 items-center justify-center rounded-full bg-danger-soft px-2.5 text-xs font-semibold text-danger sm:min-h-8 sm:flex-none"
                           onClick={() => {
                             deleteBillForever(doc.id);
                             setConfirmId("");
@@ -118,7 +127,7 @@ export function TrashPanel({ onRestored }: { onRestored: () => void }) {
                         </button>
                         <button
                           type="button"
-                          className="inline-flex size-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-hover hover:text-ink active:scale-95"
+                          className="inline-flex size-8 items-center justify-center rounded-full text-muted transition-colors hover:bg-hover hover:text-ink"
                           aria-label="Keep in trash"
                           onClick={() => setConfirmId("")}
                         >
@@ -128,7 +137,7 @@ export function TrashPanel({ onRestored }: { onRestored: () => void }) {
                     ) : (
                       <button
                         type="button"
-                        className="inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-muted transition-colors hover:bg-danger-soft hover:text-danger active:scale-95"
+                        className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full bg-ink/[0.04] px-2.5 text-xs font-medium text-muted transition-colors hover:bg-danger-soft hover:text-danger sm:min-h-8 sm:bg-transparent"
                         onClick={() => setConfirmId(doc.id)}
                       >
                         <Trash2 className="size-3.5" aria-hidden="true" />

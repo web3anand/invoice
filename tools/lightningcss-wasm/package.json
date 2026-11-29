@@ -1,0 +1,11 @@
+{
+  "name": "lightningcss",
+  "version": "1.33.0",
+  "private": true,
+  "description": "Local stand-in for lightningcss that uses its WebAssembly build. Windows Smart App Control blocks the native lightningcss binary on this machine.",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "dependencies": {
+    "lightningcss-wasm": "1.33.0"
+  }
+}

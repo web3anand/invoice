@@ -3,29 +3,23 @@ import { createPortal } from "react-dom";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
   Archive,
-  Building2,
   Calculator,
-  Calendar,
-  Check,
-  Cloud,
-  CloudOff,
   Copy,
   Download,
   Eye,
   FileText,
   ImagePlus,
-  Loader2,
   Lock,
+  Loader2,
   LockOpen,
+  Menu,
   PenLine,
   Plus,
   ReceiptText,
   Search,
   Share2,
-  Sparkles,
   Trash2,
   Truck,
-  Users,
   X,
 } from "lucide-react";
 import { Toaster, toast } from "sonner";
@@ -40,15 +34,19 @@ import {
   type CopyType,
   type Customer,
   type DocKind,
+  type ChargeMode,
   type Line,
   type Profile,
+  type SizePart,
   billGrandTotal,
   copyLabel,
   billAdvance,
   billBalance,
   billWords,
+  chargeMode,
   docTitle,
   gstTotals,
+  hasGst,
   lineAmount,
   lineFormula,
   measuresFromSizes,
@@ -63,6 +61,17 @@ import { formatDocDate, formatGstDate, formatInr } from "@/features/bills/money"
 import { readSignature } from "@/features/bills/signature";
 import { startCloudSync, useCloudSync } from "@/features/bills/cloud-sync";
 import { useBills } from "@/features/bills/store";
+import {
+  inputClass,
+  valueClass,
+  btnPrimary,
+  btnGhost,
+  btnQuiet,
+  btnSmall,
+  sectionClass,
+  sectionTitle,
+  backLink,
+} from "@/features/bills/components/ui";
 
 type Screen =
   | "bills"
@@ -79,24 +88,13 @@ const menuBar: { id: Screen; label: string }[] = [
   { id: "preview", label: "Preview" },
 ];
 
-const inputClass =
-  "min-h-10 w-full min-w-0 rounded-xl border border-line/80 bg-field/80 px-3.5 py-2 text-base text-ink outline-none transition-all duration-200 placeholder:text-muted/60 shadow-[inset_0_1px_2px_rgba(0,0,0,0.02)] hover:border-olive/40 hover:bg-surface focus-visible:border-olive focus-visible:bg-surface focus-visible:ring-4 focus-visible:ring-olive/10";
-const valueClass =
-  "min-h-9 w-full min-w-0 rounded-lg border border-line/80 bg-field/80 px-2.5 py-1 text-base text-ink outline-none tabular-nums transition-all duration-200 placeholder:text-muted/60 shadow-[inset_0_1px_2px_rgba(0,0,0,0.02)] hover:border-olive/40 hover:bg-surface focus-visible:border-olive focus-visible:bg-surface focus-visible:ring-3 focus-visible:ring-olive/10";
-const btnPrimary =
-  "inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-olive px-4 text-sm font-semibold text-white shadow-[0_2px_10px_-2px_rgba(101,77,40,0.45),inset_0_1px_0_rgba(255,255,255,0.25)] transition-all duration-200 hover:bg-olive-deep hover:shadow-[0_4px_14px_-2px_rgba(101,77,40,0.55)] active:scale-[0.97] active:bg-olive-deep disabled:opacity-40 disabled:pointer-events-none";
-const btnGhost =
-  "inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-line/85 bg-surface/90 px-3.5 text-sm font-medium text-ink shadow-[0_1px_2px_rgba(0,0,0,0.04),inset_0_1px_0_rgba(255,255,255,0.8)] transition-all duration-200 hover:border-olive/40 hover:bg-hover active:scale-[0.97] active:bg-active disabled:opacity-40 disabled:pointer-events-none";
-const btnQuiet =
-  "inline-flex min-h-10 items-center justify-center gap-2 rounded-xl px-3 text-sm font-medium text-muted transition-all duration-200 hover:bg-hover hover:text-ink active:scale-[0.97] active:bg-active disabled:opacity-40";
-const btnSmall =
-  "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-line/85 bg-surface/90 px-3 text-xs font-medium text-ink shadow-[0_1px_2px_rgba(0,0,0,0.04),inset_0_1px_0_rgba(255,255,255,0.8)] transition-all duration-200 hover:border-olive/40 hover:bg-hover active:scale-[0.97] active:bg-active disabled:opacity-40";
 
-function dockChip(on: boolean): string {
-  return `inline-flex min-h-11 flex-1 flex-col select-none items-center justify-center gap-0.5 rounded-2xl px-1 py-1 text-[10px] font-medium transition-all duration-200 ${
+
+function dockTab(on: boolean): string {
+  return `flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-full text-[11px] leading-none transition-colors disabled:opacity-35 ${
     on
-      ? "bg-olive text-white shadow-[0_2px_8px_-1px_rgba(101,77,40,0.45),inset_0_1px_0_rgba(255,255,255,0.25)] font-semibold"
-      : "text-muted hover:text-ink hover:bg-hover/70 active:bg-active active:scale-90"
+      ? "glass-rim bg-surface font-semibold text-ink"
+      : "font-medium text-muted hover:text-ink active:bg-ink/[0.06]"
   }`;
 }
 
@@ -167,7 +165,13 @@ export function Desk() {
     startCloudSync();
   }, []);
 
-  const bill = docs.find((doc) => doc.id === activeId) ?? null;
+  const bill = docs.find((doc) => doc.id === activeId) ?? docs[0] ?? null;
+
+  useEffect(() => {
+    if (bill && activeId !== bill.id) {
+      selectBill(bill.id);
+    }
+  }, [bill, activeId, selectBill]);
 
   useEffect(() => {
     setConfirmDelete(false);
@@ -176,26 +180,6 @@ export function Desk() {
   useEffect(() => {
     document.title = bill ? pdfFileName(bill) : "AV Interior — Invoice & Quote";
   }, [bill]);
-
-  useEffect(() => {
-    const fit = () => {
-      const sheet = document.querySelector<HTMLElement>(".print-root .sheet");
-      if (!sheet) return;
-      const pageH = (297 * 96) / 25.4;
-      sheet.style.removeProperty("zoom");
-      const natural = sheet.offsetHeight;
-      if (natural > pageH + 1) sheet.style.setProperty("zoom", String(pageH / natural));
-    };
-    const clear = () => {
-      document.querySelector<HTMLElement>(".print-root .sheet")?.style.removeProperty("zoom");
-    };
-    window.addEventListener("beforeprint", fit);
-    window.addEventListener("afterprint", clear);
-    return () => {
-      window.removeEventListener("beforeprint", fit);
-      window.removeEventListener("afterprint", clear);
-    };
-  }, []);
 
   useEffect(() => {
     const clearCopy = () => setPrintCopyType(null);
@@ -278,71 +262,54 @@ export function Desk() {
 
   return (
     <div className="desk flex min-h-dvh flex-col overflow-x-clip bg-canvas text-ink">
-      <header className="no-print sticky top-0 z-30 border-b border-line/80 bg-surface/85 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
-        <div className="mx-auto flex min-h-14 max-w-5xl items-center gap-2 px-3 sm:gap-3 sm:px-6">
-          <div className="flex items-center gap-2.5">
-            <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-cream/90 text-olive shadow-2xs border border-line/60">
-              <HouseMark />
-            </span>
-            <div className="min-w-0">
-              <p className="truncate text-sm font-semibold tracking-tight text-ink">
-                {profile.name || "AV Interior"}
-              </p>
-              <p className="hidden text-[10px] uppercase tracking-wider text-muted sm:block">
-                Billing Desk
-              </p>
-            </div>
-          </div>
-          <nav className="ml-3 hidden items-center md:flex" aria-label="Sections">
-            <div className="flex items-center gap-1 rounded-2xl border border-line/70 bg-field/60 p-1">
-              {menuBar.map((item) => {
-                const active = screen === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={`min-h-8 rounded-xl px-3.5 text-xs font-medium transition-all duration-200 ${
-                      active
-                        ? "bg-surface font-semibold text-ink shadow-[0_2px_8px_rgba(74,58,34,0.08),0_1px_2px_rgba(74,58,34,0.04)] border border-line/50"
-                        : "text-muted hover:bg-hover/60 hover:text-ink"
-                    }`}
-                    onClick={() => openScreen(item.id)}
-                  >
-                    {item.label}
-                    {item.id === "bills" && docs.length > 0 ? (
-                      <span className="ml-1.5 rounded-full bg-cream px-1.5 py-0.2 text-[10px] font-semibold text-olive">
-                        {docs.length}
-                      </span>
-                    ) : null}
-                  </button>
-                );
-              })}
-            </div>
+      <header className="no-print sticky top-0 z-30 border-b border-line bg-surface/95 pt-[env(safe-area-inset-top)] backdrop-blur">
+        <div className="mx-auto flex min-h-14 max-w-5xl items-center gap-2 px-4 sm:gap-3 sm:px-6">
+          <p className="min-w-0 truncate text-sm font-semibold tracking-tight text-ink">
+            {profile.name || "AV Interior"}
+          </p>
+          <nav className="ml-4 hidden items-center gap-1 md:flex" aria-label="Sections">
+            {menuBar.map((item) => {
+              const active = screen === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-current={active ? "page" : undefined}
+                  className={`min-h-8 rounded-full px-3 text-sm transition-colors ${
+                    active ? "glass-rim bg-surface font-medium text-ink" : "text-muted hover:text-ink"
+                  }`}
+                  onClick={() => openScreen(item.id)}
+                >
+                  {item.label}
+                  {item.id === "bills" && docs.length > 0 ? (
+                    <span className="ml-1.5 text-xs tabular-nums text-muted">{docs.length}</span>
+                  ) : null}
+                </button>
+              );
+            })}
           </nav>
           <div className="ml-auto flex items-center gap-2">
             <CloudBadge onOpen={() => openScreen("cloud")} />
             <button
               type="button"
-              className="hidden md:inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl border border-line/80 bg-surface/90 px-3.5 text-xs font-medium text-ink shadow-2xs transition-all hover:bg-hover hover:border-olive/35 active:scale-95"
+              className={`${btnGhost} min-h-9 max-md:hidden`}
               onClick={() => setNewModalOpen(true)}
             >
-              <Plus className="size-3.5 text-olive" strokeWidth={2.5} />
+              <Plus className="size-4" />
               New
             </button>
-            <span className="hidden md:contents">
-              <button
-                type="button"
-                className={btnPrimary}
-                disabled={!bill}
-                onClick={() => window.print()}
-              >
-                <Download className="size-4" />
-                Save PDF
-              </button>
-            </span>
             <button
               type="button"
-              className="size-9 shrink-0 items-center justify-center rounded-xl border border-line/80 bg-surface/80 text-muted transition-all hover:bg-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-olive/40 active:scale-95 md:inline-flex"
+              className={`${btnPrimary} min-h-9 max-md:hidden`}
+              disabled={!bill}
+              onClick={() => window.print()}
+            >
+              <Download className="size-4" />
+              Save PDF
+            </button>
+            <button
+              type="button"
+              className="hidden size-9 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-hover hover:text-ink md:inline-flex"
               aria-label="Open menu"
               aria-haspopup="dialog"
               aria-controls="app-menu-drawer"
@@ -352,134 +319,147 @@ export function Desk() {
                 setMenuOpen(true);
               }}
             >
-              <MenuIcon className="size-4" />
+              <Menu className="size-5" />
             </button>
           </div>
         </div>
       </header>
 
       <main className={(screen === "bill" || screen === "preview") && bill ? "with-dock-total" : "with-dock"}>
-      {screen === "preview" ? (
-        <section className="sheet-column mx-auto w-full max-w-5xl">
-          {bill ? (
-            <div className="flex items-center justify-between gap-3 px-4 pt-4 sm:px-6">
-              <div className="min-w-0">
-                <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-muted">Preview</p>
-                <p className="mt-0.5 truncate text-sm font-medium text-ink">
-                  {docTitle(bill.kind)} {bill.number.trim() || "Draft"}
-                </p>
-              </div>
-              <span className="shrink-0 rounded-full border border-line bg-surface px-2.5 py-1 text-[11px] text-muted">
-                A4 · print ready
-              </span>
-            </div>
-          ) : null}
-          <div className="px-2 py-3 sm:px-5 sm:py-4">
+        {screen === "preview" ? (
+          <section className="sheet-column mx-auto w-full max-w-5xl">
             {bill ? (
-              <ScaledBill>
-                <BillSheet bill={bill} profile={profile} />
-              </ScaledBill>
-            ) : (
-              <p className="text-muted">Create a bill to see it here.</p>
-            )}
+              <div className="flex items-center justify-between gap-3 px-4 pt-4 sm:px-6">
+                <div className="min-w-0">
+                  <p className="text-xs text-muted">Preview</p>
+                  <p className="mt-0.5 truncate text-sm font-medium text-ink">
+                    {docTitle(bill.kind)} {bill.number.trim() || "Draft"}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="hidden shrink-0 text-xs text-muted sm:inline">A4</span>
+                </div>
+              </div>
+            ) : null}
+            <div className="px-2 py-3 sm:px-5 sm:py-4">
+              {bill ? (
+                <ScaledBill>
+                  <BillSheet bill={bill} profile={profile} />
+                </ScaledBill>
+              ) : (
+                <div className="mx-auto my-10 max-w-md rounded-3xl bg-surface p-6 text-center text-sm text-muted">
+                  <p>No bill selected to preview.</p>
+                  <button
+                    type="button"
+                    className={`${btnPrimary} mt-4`}
+                    onClick={() => openScreen("bills")}
+                  >
+                    View all bills
+                  </button>
+                </div>
+              )}
+            </div>
+          </section>
+        ) : screen === "customers" ? (
+          <CustomersPanel
+            onBack={() => openScreen("bills")}
+            onOpenBill={(id) => {
+              selectBill(id);
+              openScreen("bill");
+            }}
+          />
+        ) : screen === "trash" ? (
+          <TrashPanel onRestored={() => openScreen("bill")} onBack={() => openScreen("bills")} />
+        ) : screen === "cloud" ? (
+          <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-4 pb-6 sm:px-6 md:pb-10">
+            <button
+              type="button"
+              className={backLink}
+              onClick={() => openScreen("bills")}
+            >
+              ← Bills
+            </button>
+            <CloudPanel />
+            <PhoneBackup />
           </div>
-        </section>
-      ) : screen === "customers" ? (
-        <CustomersPanel />
-      ) : screen === "trash" ? (
-        <TrashPanel onRestored={() => openScreen("bill")} />
-      ) : screen === "cloud" ? (
-        <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-4 pb-6 sm:px-6 md:pb-10">
-          <CloudPanel />
-          <PhoneBackup />
-        </div>
-      ) : bill ? (
-        <Editor
-          screen={screen}
-          bill={bill}
-          visible={visible}
-          query={query}
-          setQuery={setQuery}
-          kindFilter={kindFilter}
-          setKindFilter={setKindFilter}
-          customers={customers}
-          docs={docs}
-          activeId={activeId}
-          onSelect={(id) => {
-            selectBill(id);
-            openScreen("bill");
-          }}
-          onStart={start}
-          onUsePrevious={() => {
-            newFromPrevious();
-            openScreen("bill");
-          }}
-          onPickCustomer={pickCustomer}
-          onDuplicate={duplicateNow}
-          onPrintCopy={printCopy}
-          onShare={() => void shareBill()}
-          onTrash={moveToTrash}
-          onOpenTrash={() => openScreen("trash")}
-          trashedCount={trashed.length}
-          patchBill={patchBill}
-          patchLine={patchLine}
-          addLine={addLine}
-          removeLine={removeLine}
-          profile={profile}
-          setProfile={setProfile}
-          restoreLetterhead={restoreLetterhead}
-          sigError={sigError}
-          setSigError={setSigError}
-          fileRef={fileRef}
-        />
-      ) : (
-        <EmptyDesk onStart={start} onLoadSample={loadSample} />
-      )}
+        ) : screen === "letterhead" ? (
+          <LetterheadPanel
+            profile={profile}
+            setProfile={setProfile}
+            restoreLetterhead={restoreLetterhead}
+            sigError={sigError}
+            setSigError={setSigError}
+            fileRef={fileRef}
+            onBack={() => openScreen("bills")}
+          />
+        ) : screen === "bills" ? (
+          docs.length === 0 ? (
+            <EmptyDesk onStart={start} onLoadSample={loadSample} />
+          ) : (
+            <BillsScreen
+              docs={docs}
+              visible={visible}
+              query={query}
+              setQuery={setQuery}
+              kindFilter={kindFilter}
+              setKindFilter={setKindFilter}
+              activeId={activeId}
+              onSelect={(id) => {
+                selectBill(id);
+                openScreen("bill");
+              }}
+              onDuplicate={duplicateNow}
+              onTrash={moveToTrash}
+              onOpenTrash={() => openScreen("trash")}
+              trashedCount={trashed.length}
+            />
+          )
+        ) : bill ? (
+          <BillEditor
+            bill={bill}
+            docs={docs}
+            customers={customers}
+            onPickCustomer={pickCustomer}
+            onUsePrevious={() => {
+              newFromPrevious();
+              openScreen("bill");
+            }}
+            onSelect={(id) => {
+              selectBill(id);
+              openScreen("bill");
+            }}
+            onDuplicate={duplicateNow}
+            onPrintCopy={printCopy}
+            onShare={() => void shareBill()}
+            onTrash={moveToTrash}
+            patchBill={patchBill}
+            patchLine={patchLine}
+            addLine={addLine}
+            removeLine={removeLine}
+          />
+        ) : (
+          <EmptyDesk onStart={start} onLoadSample={loadSample} />
+        )}
       </main>
 
       {(screen === "bill" || screen === "preview") && bill ? (
         <div
-          className="no-print fixed inset-x-0 z-30 px-3 md:hidden"
-          style={{ bottom: "calc(4.85rem + env(safe-area-inset-bottom))" }}
+          className="no-print pointer-events-none fixed inset-x-0 z-30 px-3 md:hidden"
+          style={{ bottom: "calc(5.5rem + env(safe-area-inset-bottom))" }}
         >
-          <div className="beui-capsule mx-auto flex max-w-md items-center justify-between gap-3 rounded-full py-2 pl-4 pr-2">
+          <div className="beui-capsule pointer-events-auto mx-auto flex max-w-md items-center justify-between gap-3 rounded-full py-2 pl-5 pr-2">
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-muted">
-                  Grand Total
-                </span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-cream px-2 py-0.2 text-[9.5px] font-semibold text-olive border border-line/60">
-                  <span className="size-1 rounded-full bg-olive" />
-                  {docTitle(bill.kind)} #{bill.number || "Draft"}
-                </span>
-              </div>
-              <p className="truncate text-base font-bold tabular-nums text-ink">
+              <p className="truncate text-xs text-muted">
+                {docTitle(bill.kind)} {bill.number || "draft"}
+              </p>
+              <p className="truncate text-base font-semibold tabular-nums text-ink">
                 {formatInr(billGrandTotal(bill))}
               </p>
             </div>
-            <div className="flex items-center gap-1.5">
-              {screen === "bill" ? (
-                <button
-                  type="button"
-                  className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-full border border-line bg-surface/90 px-3.5 text-xs font-semibold text-ink shadow-2xs transition-all hover:bg-hover active:scale-95"
-                  onClick={() => openScreen("preview")}
-                >
-                  <Eye className="size-3.5" />
-                  Preview
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-full border border-line bg-surface/90 px-3.5 text-xs font-semibold text-ink shadow-2xs transition-all hover:bg-hover active:scale-95"
-                  onClick={() => openScreen("bill")}
-                >
-                  <PenLine className="size-3.5" />
-                  Edit
-                </button>
-              )}
+            <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
-                className="inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-full bg-olive px-3.5 text-xs font-semibold text-white shadow-xs transition-all hover:bg-olive-deep active:scale-95 active:bg-olive-deep"
+                className={`${btnPrimary} min-h-9 px-3.5 text-xs`}
                 onClick={() => window.print()}
               >
                 <Download className="size-3.5" />
@@ -491,30 +471,23 @@ export function Desk() {
       ) : null}
 
       <nav
-        className="no-print fixed inset-x-0 bottom-0 z-40 px-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))] md:hidden"
+        className="no-print pointer-events-none fixed inset-x-0 bottom-0 z-40 px-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))] md:hidden"
         aria-label="Sections"
       >
-        <div className="dock-island mx-auto flex max-w-md items-center justify-between gap-1 rounded-full p-1.5">
+        <div className="dock-island pointer-events-auto mx-auto flex max-w-md items-center gap-1 rounded-full p-1.5">
           <button
             type="button"
-            className={dockChip(screen === "bills")}
+            className={dockTab(screen === "bills")}
             aria-current={screen === "bills" ? "page" : undefined}
             onClick={() => openScreen("bills")}
           >
-            <div className="relative">
-              <FileText className="size-4" strokeWidth={screen === "bills" ? 2.4 : 1.9} aria-hidden="true" />
-              {docs.length > 0 && screen !== "bills" ? (
-                <span className="absolute -right-2 -top-1.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-cream px-1 text-[9px] font-bold text-olive border border-line/60">
-                  {docs.length > 99 ? "99+" : docs.length}
-                </span>
-              ) : null}
-            </div>
-            <span>Bills</span>
+            <FileText className="size-5" strokeWidth={screen === "bills" ? 2 : 1.75} aria-hidden="true" />
+            Bills
           </button>
 
           <button
             type="button"
-            className={dockChip(screen === "bill")}
+            className={dockTab(screen === "bill")}
             aria-current={screen === "bill" ? "page" : undefined}
             onClick={() => {
               if (bill) {
@@ -527,34 +500,35 @@ export function Desk() {
               }
             }}
           >
-            <PenLine className="size-4" strokeWidth={screen === "bill" ? 2.4 : 1.9} aria-hidden="true" />
-            <span>Editor</span>
+            <PenLine className="size-5" strokeWidth={screen === "bill" ? 2 : 1.75} aria-hidden="true" />
+            Edit
           </button>
+
+          <div className="flex shrink-0 justify-center px-1">
+            <button
+              type="button"
+              className="glass-rim-dark flex size-12 items-center justify-center rounded-full bg-accent text-white transition-colors hover:bg-accent-deep active:bg-accent-deep"
+              aria-label="New document"
+              onClick={() => setNewModalOpen(true)}
+            >
+              <Plus className="size-6" strokeWidth={2} aria-hidden="true" />
+            </button>
+          </div>
 
           <button
             type="button"
-            className="group relative -my-2 flex size-12 shrink-0 items-center justify-center rounded-full bg-olive text-white shadow-[0_8px_22px_-3px_rgba(101,77,40,0.55),inset_0_1px_0_rgba(255,255,255,0.35)] transition-all duration-200 hover:bg-olive-deep hover:scale-105 active:scale-95"
-            aria-label="Create new document"
-            onClick={() => setNewModalOpen(true)}
-          >
-            <Plus className="size-5 transition-transform group-hover:rotate-90 group-active:scale-90 duration-200" strokeWidth={2.5} aria-hidden="true" />
-          </button>
-
-          <button
-            type="button"
-            className={`${dockChip(screen === "preview")} ${!bill ? "opacity-40 pointer-events-none" : ""}`}
+            className={dockTab(screen === "preview")}
             aria-current={screen === "preview" ? "page" : undefined}
             disabled={!bill}
             onClick={() => openScreen("preview")}
           >
-            <Eye className="size-4" strokeWidth={screen === "preview" ? 2.4 : 1.9} aria-hidden="true" />
-            <span>Preview</span>
+            <Eye className="size-5" strokeWidth={screen === "preview" ? 2 : 1.75} aria-hidden="true" />
+            Preview
           </button>
 
           <button
             type="button"
-            className={dockChip(menuOpen)}
-            aria-label="Open menu"
+            className={dockTab(menuOpen)}
             aria-haspopup="dialog"
             aria-controls="app-menu-drawer"
             aria-expanded={menuOpen}
@@ -563,12 +537,13 @@ export function Desk() {
               setMenuOpen(true);
             }}
           >
-            <MenuIcon className="size-4" />
-            <span>Menu</span>
+            <Menu className="size-5" strokeWidth={menuOpen ? 2 : 1.75} aria-hidden="true" />
+            Menu
           </button>
         </div>
       </nav>
-      {canPrint && bill
+
+      {canPrint && bill && typeof document !== "undefined"
         ? createPortal(
             <div className="print-root">
               <div className="print-frame">
@@ -585,6 +560,7 @@ export function Desk() {
             document.body,
           )
         : null}
+
       <MenuDrawer
         open={menuOpen}
         onOpenChange={(open) => {
@@ -635,15 +611,10 @@ function EmptyDesk({
   onLoadSample: () => void;
 }) {
   return (
-    <div className="beui-card mx-auto flex w-full max-w-md flex-col justify-center gap-4 rounded-3xl p-6 shadow-xs my-10 sm:p-8">
-      <div className="grid size-12 place-items-center rounded-2xl bg-cream text-olive shadow-2xs border border-line/60">
-        <ReceiptText className="size-6" />
-      </div>
+    <div className="mx-4 my-10 flex max-w-md flex-col gap-4 rounded-3xl bg-surface p-6 sm:mx-auto sm:p-8">
       <div>
-        <h2 className="text-2xl font-bold tracking-tight text-ink">No bills yet</h2>
-        <p className="mt-1 text-sm text-muted leading-relaxed">
-          Start a blank commercial invoice, quotation, or official GST tax invoice. You can also load the sample chair bill to explore.
-        </p>
+        <h2 className="text-xl font-semibold tracking-tight text-ink">No bills yet</h2>
+        <p className="mt-1 text-sm text-muted">Start an invoice, a quotation or a GST tax invoice.</p>
       </div>
       <div className="space-y-2">
         <button
@@ -652,104 +623,243 @@ function EmptyDesk({
           onClick={() => onStart("invoice")}
         >
           <ReceiptText className="size-4" />
-          <span>New Commercial Invoice</span>
+          <span>New invoice</span>
         </button>
         <button
           type="button"
           className={`${btnGhost} w-full justify-start gap-3 py-2.5`}
           onClick={() => onStart("quotation")}
         >
-          <Calculator className="size-4 text-brass" />
-          <span>New Quotation / Estimate</span>
+          <Calculator className="size-4 text-muted" />
+          <span>New quotation</span>
         </button>
         <button
           type="button"
           className={`${btnGhost} w-full justify-start gap-3 py-2.5`}
           onClick={() => onStart("gst")}
         >
-          <Truck className="size-4 text-emerald-700" />
-          <span>New GST Tax Invoice</span>
+          <Truck className="size-4 text-muted" />
+          <span>New GST tax invoice</span>
         </button>
       </div>
-      <div className="border-t border-line/80 pt-3">
+      <div className="border-t border-line pt-3">
         <button
           type="button"
           className={`${btnQuiet} w-full justify-center text-xs`}
           onClick={onLoadSample}
         >
-          <Sparkles className="size-3.5 text-brass" />
-          Load sample bill
+          Load a sample bill
         </button>
       </div>
     </div>
   );
 }
 
-function Editor({
-  screen,
-  bill,
-  visible,
-  query,
-  setQuery,
-  kindFilter,
-  setKindFilter,
-  customers,
-  docs,
-  activeId,
-  onSelect,
-  onStart,
-  onUsePrevious,
-  onPickCustomer,
-  onDuplicate,
-  onPrintCopy,
-  onShare,
-  onTrash,
-  onOpenTrash,
-  trashedCount,
-  patchBill,
-  patchLine,
-  addLine,
-  removeLine,
-  profile,
-  setProfile,
-  restoreLetterhead,
-  sigError,
-  setSigError,
-  fileRef,
-}: {
-  screen: Screen;
-  bill: Bill;
+interface BillsScreenProps {
+  docs: Bill[];
   visible: Bill[];
   query: string;
   setQuery: (value: string) => void;
   kindFilter: KindFilter;
   setKindFilter: (value: KindFilter) => void;
-  customers: Customer[];
-  docs: Bill[];
   activeId: string;
   onSelect: (id: string) => void;
-  onStart: (kind: DocKind) => void;
-  onUsePrevious: () => void;
+  onDuplicate: (id?: string) => void;
+  onTrash: (id: string) => void;
+  onOpenTrash: () => void;
+  trashedCount: number;
+}
+
+function BillsScreen({
+  docs,
+  visible,
+  query,
+  setQuery,
+  kindFilter,
+  setKindFilter,
+  activeId,
+  onSelect,
+  onDuplicate,
+  onTrash,
+  onOpenTrash,
+  trashedCount,
+}: BillsScreenProps) {
+  const filters: { id: KindFilter; label: string }[] = [
+    { id: "all", label: "All" },
+    { id: "invoice", label: "Invoices" },
+    { id: "quotation", label: "Quotes" },
+    { id: "gst", label: "GST" },
+  ];
+
+  return (
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-4 pb-6 sm:px-6 md:pb-10">
+      <div className="flex items-baseline justify-between gap-3">
+        <h1 className="text-xl font-semibold tracking-tight text-ink">
+          Bills
+          <span className="ml-2 text-sm font-normal text-muted tabular-nums">{docs.length}</span>
+        </h1>
+        <button
+          type="button"
+          className="inline-flex min-h-8 items-center gap-1.5 rounded-full px-2 text-xs font-medium text-muted transition-colors hover:bg-hover hover:text-ink"
+          onClick={onOpenTrash}
+        >
+          <Archive className="size-3.5" aria-hidden="true" />
+          Trash{trashedCount ? ` (${trashedCount})` : ""}
+        </button>
+      </div>
+
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="relative min-w-0 flex-1">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted"
+            aria-hidden="true"
+          />
+          <input
+            className={`${inputClass} bg-surface! pl-9 pr-9`}
+            type="search"
+            enterKeyHint="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search number, customer or item"
+            aria-label="Search bills"
+          />
+          {query ? (
+            <button
+              type="button"
+              className="absolute right-2 top-1/2 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-full text-muted hover:bg-hover hover:text-ink"
+              onClick={() => setQuery("")}
+              aria-label="Clear search"
+            >
+              <X className="size-4" />
+            </button>
+          ) : null}
+        </div>
+        <div className="grid grid-cols-4 gap-1 sm:flex sm:items-center" role="tablist" aria-label="Filter bills">
+          {filters.map((item) => {
+            const active = kindFilter === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                className={`min-h-9 rounded-full px-3 text-xs font-medium transition-colors ${
+                  active ? "glass-rim-dark bg-ink text-white" : "text-muted hover:bg-hover hover:text-ink"
+                }`}
+                onClick={() => setKindFilter(item.id)}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <ul className="divide-y divide-line overflow-hidden rounded-3xl bg-surface">
+        {visible.length === 0 ? (
+          <li className="px-4 py-8 text-center text-sm text-muted">No bills match that search.</li>
+        ) : (
+          visible.map((doc) => {
+            const active = doc.id === activeId;
+            const kindLabel =
+              doc.kind === "gst" ? "GST" : doc.kind === "quotation" ? "Quote" : "Invoice";
+            const kindCls =
+              doc.kind === "gst"
+                ? "text-emerald-800 bg-emerald-50"
+                : doc.kind === "quotation"
+                  ? "text-amber-800 bg-amber-50"
+                  : "text-accent bg-tint";
+            return (
+              <li
+                key={doc.id}
+                className={`group flex items-center gap-1 pr-2 transition-colors ${
+                  active ? "bg-selected/40" : "hover:bg-hover/50"
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => onSelect(doc.id)}
+                  className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-2">
+                      <span className={`rounded-full px-2 py-1 text-[11px] font-semibold leading-none ${kindCls}`}>
+                        {kindLabel} {doc.number || "draft"}
+                      </span>
+                      <span className="text-xs text-muted">{formatDocDate(doc.date)}</span>
+                    </span>
+                    <span className="mt-1 block truncate text-sm font-medium text-ink">
+                      {buyerTitle(doc)}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-right">
+                    <span className="block text-sm font-semibold tabular-nums text-ink">
+                      {formatInr(billGrandTotal(doc))}
+                    </span>
+                    <span className="block text-xs text-muted">
+                      {doc.lines.length} {doc.lines.length === 1 ? "item" : "items"}
+                    </span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="inline-flex size-8 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-hover hover:text-ink"
+                  aria-label={`Duplicate ${docTitle(doc.kind)} ${doc.number || "draft"}`}
+                  onClick={() => onDuplicate(doc.id)}
+                >
+                  <Copy className="size-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="inline-flex size-8 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-danger-soft hover:text-danger"
+                  aria-label={`Move ${docTitle(doc.kind)} ${doc.number || "draft"} to trash`}
+                  onClick={() => onTrash(doc.id)}
+                >
+                  <Trash2 className="size-4" aria-hidden="true" />
+                </button>
+              </li>
+            );
+          })
+        )}
+      </ul>
+    </div>
+  );
+}
+
+interface BillEditorProps {
+  bill: Bill;
+  docs: Bill[];
+  customers: Customer[];
   onPickCustomer: (id: string) => void;
+  onUsePrevious: () => void;
+  onSelect: (id: string) => void;
   onDuplicate: (id?: string) => void;
   onPrintCopy: (copy: CopyType) => void;
   onShare: () => void;
   onTrash: (id: string) => void;
-  onOpenTrash: () => void;
-  trashedCount: number;
   patchBill: (patch: Partial<Omit<Bill, "id" | "lines">>) => void;
   patchLine: (lineId: string, patch: Partial<Omit<Line, "id">>) => void;
   addLine: () => void;
   removeLine: (lineId: string) => void;
-  profile: Profile;
-  setProfile: (patch: Partial<Profile>) => void;
-  restoreLetterhead: () => void;
-  sigError: string;
-  setSigError: (value: string) => void;
-  fileRef: RefObject<HTMLInputElement | null>;
-}) {
+}
+
+function BillEditor({
+  bill,
+  docs,
+  customers,
+  onPickCustomer,
+  onUsePrevious,
+  onSelect,
+  onDuplicate,
+  onPrintCopy,
+  onShare,
+  patchBill,
+  patchLine,
+  addLine,
+  removeLine,
+}: BillEditorProps) {
   const grand = billGrandTotal(bill);
-  const gst = bill.kind === "gst" ? gstTotals(bill) : null;
+  const gst = hasGst(bill) ? gstTotals(bill) : null;
   const advance = billAdvance(bill);
   const balance = billBalance(bill);
   const earlier = docs
@@ -760,191 +870,36 @@ function Editor({
           sameCustomer(doc.customerName, bill.customerName)),
     )
     .sort((a, b) => b.updatedAt - a.updatedAt);
-  const filters: { id: KindFilter; label: string }[] = [
-    { id: "all", label: "All" },
-    { id: "invoice", label: "Invoices" },
-    { id: "quotation", label: "Quotes" },
-    { id: "gst", label: "GST" },
-  ];
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-4 pb-6 sm:px-6 md:gap-6 md:pb-10">
-      {screen === "bills" ? (
-      <div>
-        <div className="mb-4 flex items-end justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-ink">Bills</h1>
-            <p className="mt-0.5 text-sm text-muted">Invoices, quotations and GST tax invoices.</p>
-          </div>
-          <span className="hidden shrink-0 rounded-full border border-line/80 bg-surface px-3 py-1 text-xs font-semibold text-muted shadow-2xs sm:inline">
-            {docs.length} total
-          </span>
-        </div>
-        <div className="grid grid-cols-3 gap-2">
-          <button type="button" className={`${btnPrimary} py-2.5`} onClick={() => onStart("invoice")}>
-            <ReceiptText className="size-4 shrink-0" aria-hidden="true" />
-            <span>Invoice</span>
-          </button>
-          <button type="button" className={`${btnGhost} py-2.5`} onClick={() => onStart("quotation")}>
-            <Calculator className="size-4 shrink-0 text-brass" aria-hidden="true" />
-            <span>Quote</span>
-          </button>
-          <button type="button" className={`${btnGhost} py-2.5`} onClick={() => onStart("gst")}>
-            <Truck className="size-4 shrink-0 text-emerald-700" aria-hidden="true" />
-            <span>GST Tax</span>
-          </button>
-        </div>
-        <div className="relative mt-3">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted" aria-hidden="true" />
-          <input
-            className={`${inputClass} pl-9 pr-9`}
-            type="search"
-            enterKeyHint="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search invoice, quote, or customer..."
-            aria-label="Search bills"
-          />
-          {query ? (
-            <button
-              type="button"
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-muted transition-colors hover:bg-hover hover:text-ink active:scale-95"
-              onClick={() => setQuery("")}
-              aria-label="Clear search"
-            >
-              <X className="size-4" />
-            </button>
-          ) : null}
-        </div>
-        <div className="mt-3 grid grid-cols-4 gap-1 rounded-2xl border border-line/80 bg-field/80 p-1" role="tablist" aria-label="Filter bills">
-          {filters.map((item) => {
-            const active = kindFilter === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                className={`min-h-9 rounded-xl px-2 text-xs font-medium transition-all duration-200 ${
-                  active
-                    ? "bg-surface font-semibold text-ink shadow-[0_2px_8px_rgba(74,58,34,0.08),0_1px_2px_rgba(74,58,34,0.04)] border border-line/60"
-                    : "text-muted hover:text-ink hover:bg-hover/60"
-                }`}
-                onClick={() => setKindFilter(item.id)}
-              >
-                {item.label}
-              </button>
-            );
-          })}
-        </div>
-        <div className="mt-3 flex items-center justify-between gap-2 px-1">
-          <p className="text-xs font-medium text-muted">
-            {visible.length} {visible.length === 1 ? "bill" : "bills"}
-          </p>
-          <button
-            type="button"
-            className="inline-flex min-h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-muted transition-all hover:bg-hover hover:text-ink active:scale-95"
-            onClick={onOpenTrash}
-          >
-            <Archive className="size-3.5" aria-hidden="true" />
-            Trash{trashedCount ? ` (${trashedCount})` : ""}
-          </button>
-        </div>
-        <ul className="mt-3 space-y-2">
-          {visible.length === 0 ? (
-            <li className="beui-card rounded-3xl px-4 py-8 text-center text-sm text-muted">
-              No bills match that search.
-            </li>
-          ) : (
-            visible.map((doc) => {
-              const active = doc.id === activeId;
-              const kindBadge =
-                doc.kind === "gst"
-                  ? { label: "GST Tax", cls: "bg-emerald-50 text-emerald-800 border-emerald-200" }
-                  : doc.kind === "quotation"
-                    ? { label: "Quote", cls: "bg-amber-50 text-amber-800 border-amber-200" }
-                    : { label: "Invoice", cls: "bg-brass/10 text-brass border-brass/20" };
-
-              return (
-                <li key={doc.id}>
-                  <div
-                    className={`beui-card flex items-center gap-1 rounded-2xl p-1.5 transition-all duration-200 hover:border-olive/40 hover:shadow-xs ${
-                      active ? "border-olive/60 bg-selected/40 shadow-xs" : ""
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => onSelect(doc.id)}
-                      className="flex min-h-16 min-w-0 flex-1 items-center justify-between gap-3 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-hover/50 active:bg-active"
-                    >
-                      <span className="min-w-0">
-                        <span className="flex items-center gap-2">
-                          <span className={`inline-flex items-center rounded-full border px-2 py-0.2 text-[9.5px] font-semibold ${kindBadge.cls}`}>
-                            {kindBadge.label} #{doc.number || "Draft"}
-                          </span>
-                          <span className="text-[11px] text-muted">
-                            {formatDocDate(doc.date)}
-                          </span>
-                        </span>
-                        <span className="mt-1 block truncate text-sm font-semibold text-ink">
-                          {buyerTitle(doc)}
-                        </span>
-                      </span>
-                      <span className="shrink-0 text-right">
-                        <span className="block text-base font-bold tabular-nums text-ink">
-                          {formatInr(billGrandTotal(doc))}
-                        </span>
-                        <span className="block text-[11px] text-muted">
-                          {doc.lines.length} {doc.lines.length === 1 ? "item" : "items"}
-                        </span>
-                      </span>
-                    </button>
-                    <div className="flex shrink-0 items-center gap-0.5 pr-1">
-                      <button
-                        type="button"
-                        className="inline-flex size-8 items-center justify-center rounded-xl text-muted transition-colors hover:bg-hover hover:text-ink active:scale-95"
-                        aria-label={`Duplicate ${docTitle(doc.kind)} ${doc.number || "draft"}`}
-                        onClick={() => onDuplicate(doc.id)}
-                      >
-                        <Copy className="size-4" aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        className="inline-flex size-8 items-center justify-center rounded-xl text-muted transition-colors hover:bg-danger-soft hover:text-danger active:scale-95"
-                        aria-label={`Move ${docTitle(doc.kind)} ${doc.number || "draft"} to trash`}
-                        onClick={() => onTrash(doc.id)}
-                      >
-                        <Trash2 className="size-4" aria-hidden="true" />
-                      </button>
-                    </div>
-                  </div>
-                </li>
-              );
-            })
-          )}
-        </ul>
-      </div>
-      ) : null}
-
-      {screen === "bill" ? (
-      <>
-      <div className="flex items-end justify-between gap-3">
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-4 pb-6 sm:px-6 md:pb-10">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted">{docTitle(bill.kind)}</p>
-          <h1 className="mt-0.5 truncate text-2xl font-bold tracking-tight text-ink">{bill.number.trim() || "New bill"}</h1>
+          <p className="text-xs font-medium text-muted">{docTitle(bill.kind)}</p>
+          <h1 className="truncate text-xl font-semibold tracking-tight text-ink">
+            {bill.number.trim() || "Draft"}
+            <span className="ml-2 text-sm font-normal text-muted">{buyerTitle(bill)}</span>
+          </h1>
         </div>
-        <span className="max-w-[45%] shrink-0 truncate rounded-full border border-line/80 bg-surface px-3 py-1 text-xs font-semibold text-muted shadow-2xs">
-          {buyerTitle(bill)}
-        </span>
+        <div className="grid w-full grid-cols-3 gap-2 sm:flex sm:w-auto sm:items-center sm:gap-1.5">
+          <button type="button" className={`${btnSmall} max-sm:min-h-11 max-sm:text-sm`} onClick={() => onDuplicate()}>
+            <Copy className="size-3.5" aria-hidden="true" />
+            Copy
+          </button>
+          <button type="button" className={`${btnSmall} max-sm:min-h-11 max-sm:text-sm`} onClick={onShare}>
+            <Share2 className="size-3.5" aria-hidden="true" />
+            Share
+          </button>
+          <button type="button" className={`${btnSmall} max-sm:min-h-11 max-sm:text-sm`} onClick={() => window.print()}>
+            <Download className="size-3.5" aria-hidden="true" />
+            PDF
+          </button>
+        </div>
       </div>
-      <section className="beui-card rounded-3xl p-5 sm:p-6 shadow-xs">
-        <div className="mb-3.5 flex items-center gap-2.5">
-          <span className="grid size-7 place-items-center rounded-xl bg-cream text-olive border border-line/60">
-            <Calendar className="size-4" />
-          </span>
-          <h2 className="text-base font-semibold tracking-tight text-ink">Date and type</h2>
-        </div>
-        <div className="grid grid-cols-3 gap-1.5 rounded-2xl border border-line/70 bg-field/80 p-1">
+
+      <section className={sectionClass}>
+        <h2 className={sectionTitle}>Date and type</h2>
+        <div className="grid grid-cols-3 gap-1 rounded-full bg-field p-1">
           {[
             { id: "invoice" as const, label: "Invoice", icon: ReceiptText },
             { id: "quotation" as const, label: "Quote", icon: Calculator },
@@ -956,10 +911,10 @@ function Editor({
               <button
                 key={opt.id}
                 type="button"
-                className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-semibold transition-all duration-200 ${
+                className={`inline-flex min-h-9 items-center justify-center gap-1.5 rounded-full px-2 text-xs font-semibold transition-colors ${
                   active
-                    ? "bg-olive text-white shadow-[0_2px_8px_-1px_rgba(101,77,40,0.45),inset_0_1px_0_rgba(255,255,255,0.25)]"
-                    : "text-muted hover:text-ink hover:bg-hover/60 active:scale-95"
+                    ? "glass-rim bg-surface text-ink"
+                    : "text-muted hover:text-ink"
                 }`}
                 onClick={() => patchBill({ kind: opt.id })}
               >
@@ -969,7 +924,7 @@ function Editor({
             );
           })}
         </div>
-        <div className="mt-3.5 grid gap-3 sm:grid-cols-2">
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <label className="block">
             <span className="mb-1 block text-sm font-medium text-muted">Date</span>
             <input
@@ -1008,20 +963,8 @@ function Editor({
         </div>
       </section>
 
-      <section className="beui-card rounded-3xl p-5 sm:p-6 shadow-xs">
-        <div className="mb-3.5 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <span className="grid size-7 place-items-center rounded-xl bg-cream text-olive border border-line/60">
-              <Users className="size-4" />
-            </span>
-            <h2 className="text-base font-semibold tracking-tight text-ink">Customer</h2>
-          </div>
-          {bill.customerName.trim() ? (
-            <span className="rounded-full bg-cream px-2.5 py-0.5 text-[10px] font-semibold text-olive border border-line/60">
-              {bill.customerName.trim()}
-            </span>
-          ) : null}
-        </div>
+      <section className={sectionClass}>
+        <h2 className={sectionTitle}>Customer</h2>
         <label className="block">
           <span className="mb-1 block text-sm font-medium text-muted">Saved customer</span>
           <select
@@ -1092,7 +1035,7 @@ function Editor({
               autoComplete="off"
             />
           </label>
-          {bill.kind === "gst" ? (
+          {hasGst(bill) ? (
             <label className="col-span-2 block min-w-0">
               <span className="mb-1 block text-sm font-medium text-muted">Customer GSTIN</span>
               <input
@@ -1109,8 +1052,8 @@ function Editor({
         </div>
         <div className="mt-3.5">
           <button type="button" className={`${btnGhost} w-full sm:w-auto`} onClick={onUsePrevious} disabled={earlier.length === 0}>
-            <Copy className="size-4" aria-hidden="true" />
-            New from their last bill
+            <Copy className="size-4 pointer-events-none" aria-hidden="true" />
+            <span className="pointer-events-none">New from their last bill</span>
           </button>
           {earlier.length === 0 ? (
             <p className="mt-2 text-xs text-muted">No earlier bill for this customer yet. The name is kept for the next one.</p>
@@ -1135,31 +1078,11 @@ function Editor({
         </div>
       </section>
 
-      <section className="beui-card rounded-3xl p-5 sm:p-6 shadow-xs">
-        <div className="mb-3.5 flex items-center gap-2.5">
-          <span className="grid size-7 place-items-center rounded-xl bg-cream text-olive border border-line/60">
-            <Sparkles className="size-4" />
-          </span>
-          <h2 className="text-base font-semibold tracking-tight text-ink">Document actions</h2>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className={btnGhost} onClick={() => onDuplicate()}>
-            <Copy className="size-4" aria-hidden="true" />
-            Copy
-          </button>
-          <button type="button" className={btnGhost} onClick={() => window.print()}>
-            <Download className="size-4" aria-hidden="true" />
-            Download PDF
-          </button>
-          <button type="button" className={btnGhost} onClick={onShare}>
-            <Share2 className="size-4" aria-hidden="true" />
-            Share
-          </button>
-        </div>
-
-        {bill.kind === "gst" ? (
+      {bill.kind === "gst" ? (
+        <section className={sectionClass}>
+          <h2 className={sectionTitle}>Transport</h2>
           <>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-3 sm:grid-cols-2">
               <label className="block min-w-0">
                 <span className="mb-1 block text-sm font-medium text-muted">Destination</span>
                 <input
@@ -1206,220 +1129,69 @@ function Editor({
             <p className="mt-2 text-xs text-muted">
               {copyLabel(bill.copyType)}. Destination and vehicle print in the top-right block.
             </p>
-            <div className="mt-3 flex flex-wrap gap-2">
+            <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
               <button type="button" className={btnPrimary} onClick={() => onPrintCopy("original")}>
-                <Truck className="size-4" aria-hidden="true" />
-                Print original copy
+                <Truck className="size-4 pointer-events-none" aria-hidden="true" />
+                <span className="pointer-events-none">Print original copy</span>
               </button>
               <button type="button" className={btnGhost} onClick={() => onPrintCopy("transport")}>
-                <Truck className="size-4" aria-hidden="true" />
-                Duplicate transport copy
+                <Truck className="size-4 pointer-events-none" aria-hidden="true" />
+                <span className="pointer-events-none">Duplicate transport copy</span>
               </button>
             </div>
           </>
-        ) : null}
-      </section>
+        </section>
+      ) : null}
 
-      <section className="beui-card rounded-3xl p-5 sm:p-6 shadow-xs">
-        <div className="mb-3.5 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <span className="grid size-7 place-items-center rounded-xl bg-cream text-olive border border-line/60">
-              <ReceiptText className="size-4" />
-            </span>
-            <h2 className="text-base font-semibold tracking-tight text-ink">Items</h2>
-          </div>
-          <span className="rounded-full border border-line/70 bg-field px-2.5 py-0.5 text-xs font-semibold text-muted">
+      <section className={sectionClass}>
+        <div className="mb-3 flex items-baseline justify-between gap-3">
+          <h2 className="text-sm font-semibold text-ink">Items</h2>
+          <span className="text-xs tabular-nums text-muted">
             {bill.lines.length} {bill.lines.length === 1 ? "item" : "items"}
           </span>
         </div>
-        <ul className="space-y-2.5">
+        <ul className="space-y-2">
           {bill.lines.map((line, index) => (
-            <li key={line.id} className="rounded-2xl border border-line/80 bg-field/60 p-3 shadow-2xs transition-all hover:border-olive/35 hover:bg-field/90">
-              <div className="flex items-start gap-2.5">
-                <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-cream text-xs font-bold text-olive shadow-2xs">
+            <li key={line.id} className="rounded-2xl border border-line p-3 sm:p-4">
+              <div className="flex items-start gap-2">
+                <span className="mt-2.5 w-5 shrink-0 text-right text-xs font-medium tabular-nums text-muted">
                   {index + 1}
                 </span>
                 <textarea
                   className={`${inputClass} min-h-11 py-1.5 leading-tight`}
                   value={line.description}
-                  onChange={(event) => patchLine(line.id, { description: event.target.value })}
-                  placeholder="Description of goods or services"
+                  rows={1}
+                  placeholder="Item description"
                   aria-label={`Description ${index + 1}`}
-                  rows={2}
-                  autoCapitalize="sentences"
+                  onChange={(event) => patchLine(line.id, { description: event.target.value })}
                 />
                 <button
                   type="button"
-                  className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-danger-soft hover:text-danger active:scale-95"
-                  aria-label={`Remove line ${index + 1}`}
+                  className="inline-flex size-9 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:text-danger hover:bg-danger-soft active:bg-active"
+                  aria-label={`Remove item ${index + 1}`}
                   onClick={() => removeLine(line.id)}
                 >
-                  <Trash2 className="size-4" aria-hidden="true" />
+                  <Trash2 className="size-4 pointer-events-none" aria-hidden="true" />
                 </button>
               </div>
+
               {bill.kind === "gst" ? (
-                <label className="mt-2 block min-w-0">
-                  <span className="mb-0.5 block text-[11px] font-medium text-muted">HSN/SAC</span>
-                  <input
-                    className={valueClass}
-                    inputMode="numeric"
-                    enterKeyHint="next"
-                    value={line.hsn}
-                    aria-label={`HSN or SAC ${index + 1}`}
-                    placeholder="76109090"
-                    autoComplete="off"
-                    onChange={(event) =>
-                      patchLine(line.id, {
-                        hsn: event.target.value.replace(/[^0-9]/g, "").slice(0, 12),
-                      })
-                    }
-                  />
-                  <span className="mt-0.5 block text-[11px] text-muted">Saved with this item and printed on the tax invoice.</span>
-                </label>
-              ) : null}
-              {line.sizes.length === 0 ? (
-                <div className="mt-2 grid grid-cols-3 gap-1.5">
-                  <label className="block min-w-0">
-                    <span className="mb-0.5 block text-[11px] font-medium text-muted">Qty</span>
+                <div className="mt-2">
+                  <label className="block">
+                    <span className="mb-0.5 block text-[11px] font-medium text-muted">HSN / SAC</span>
                     <input
                       className={valueClass}
-                      inputMode="decimal"
-                      enterKeyHint="done"
-                      value={line.quantity}
-                      aria-label={`Quantity ${index + 1}`}
-                      onChange={(event) => patchLine(line.id, { quantity: event.target.value })}
-                    />
-                  </label>
-                  <label className="block min-w-0">
-                    <span className="mb-0.5 block text-[11px] font-medium text-muted">Rate</span>
-                    <input
-                      className={valueClass}
-                      inputMode="decimal"
-                      enterKeyHint="done"
-                      value={line.rate}
-                      aria-label={`Rate ${index + 1}`}
-                      onChange={(event) => patchLine(line.id, { rate: event.target.value })}
-                    />
-                  </label>
-                  <label className="block min-w-0">
-                    <span className="mb-0.5 block text-[11px] font-medium text-muted">Sq.ft</span>
-                    <input
-                      className={valueClass}
-                      inputMode="decimal"
-                      enterKeyHint="done"
-                      value={line.sqft}
-                      aria-label={`Square feet ${index + 1}`}
-                      onChange={(event) => patchLine(line.id, { sqft: event.target.value })}
+                      value={line.hsn}
+                      aria-label={`HSN ${index + 1}`}
+                      placeholder="e.g. 9403"
+                      onChange={(event) => patchLine(line.id, { hsn: event.target.value })}
                     />
                   </label>
                 </div>
-              ) : (
-                <div className="mt-2 space-y-1.5">
-                  <span className="block text-xs font-medium text-muted">
-                    {bill.kind === "quotation" ? "Sizes on this item" : "Sizes"}
-                  </span>
-                  {line.sizes.map((part, sizeIndex) => {
-                    const area = partSqft(part);
-                    return (
-                      <div key={part.id} className="rounded-lg bg-cream p-1.5">
-                        <div className="grid grid-cols-[minmax(0,1fr)_4.75rem_2.25rem] items-end gap-1.5">
-                          <label className="block min-w-0">
-                            <span className="mb-0.5 block text-[11px] font-medium text-muted">Size (ft)</span>
-                            <input
-                              className={valueClass}
-                              value={part.size}
-                              placeholder="10 x 8"
-                              enterKeyHint="next"
-                              aria-label={`Size ${index + 1}.${sizeIndex + 1}`}
-                              onChange={(event) => {
-                                const sizes = line.sizes.map((item) =>
-                                  item.id === part.id ? { ...item, size: event.target.value } : item,
-                                );
-                                const measures = measuresFromSizes(sizes);
-                                patchLine(line.id, measures ? { sizes, ...measures } : { sizes });
-                              }}
-                            />
-                          </label>
-                          <label className="block min-w-0">
-                            <span className="mb-0.5 block text-[11px] font-medium text-muted">Qty</span>
-                            <input
-                              className={valueClass}
-                              inputMode="decimal"
-                              enterKeyHint="done"
-                              value={part.quantity}
-                              aria-label={`Size quantity ${index + 1}.${sizeIndex + 1}`}
-                              onChange={(event) => {
-                                const sizes = line.sizes.map((item) =>
-                                  item.id === part.id ? { ...item, quantity: event.target.value } : item,
-                                );
-                                const measures = measuresFromSizes(sizes);
-                                patchLine(line.id, measures ? { sizes, ...measures } : { sizes });
-                              }}
-                            />
-                          </label>
-                          <button
-                            type="button"
-                            className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:text-danger hover:bg-danger-soft active:bg-active"
-                            aria-label={`Remove size ${index + 1}.${sizeIndex + 1}`}
-                            onClick={() => {
-                              const sizes = line.sizes.filter((item) => item.id !== part.id);
-                              const measures = measuresFromSizes(sizes);
-                              patchLine(line.id, measures ? { sizes, ...measures } : { sizes });
-                            }}
-                          >
-                            <Trash2 className="size-4" aria-hidden="true" />
-                          </button>
-                        </div>
-                        <span className="mt-0.5 block text-[11px] text-muted">
-                          {area != null ? `${area} sq.ft, rounded` : ""}
-                        </span>
-                      </div>
-                    );
-                  })}
-                  <button
-                    type="button"
-                    className={`${btnSmall} w-full sm:w-auto`}
-                    onClick={() => patchLine(line.id, { sizes: [...line.sizes, blankSize(line.quantity || "1")] })}
-                  >
-                    <Plus className="size-4" aria-hidden="true" />
-                    Add size
-                  </button>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <label className="block min-w-0">
-                      <span className="mb-0.5 block text-[11px] font-medium text-muted">Rate</span>
-                      <input
-                        className={valueClass}
-                        inputMode="decimal"
-                        enterKeyHint="done"
-                        value={line.rate}
-                        aria-label={`Rate ${index + 1}`}
-                        onChange={(event) => patchLine(line.id, { rate: event.target.value })}
-                      />
-                    </label>
-                    <label className="block min-w-0">
-                      <span className="mb-0.5 block text-[11px] font-medium text-muted">Sq.ft</span>
-                      <input
-                        className={valueClass}
-                        inputMode="decimal"
-                        enterKeyHint="done"
-                        value={line.sqft}
-                        aria-label={`Square feet ${index + 1}`}
-                        onChange={(event) => patchLine(line.id, { sqft: event.target.value })}
-                      />
-                    </label>
-                  </div>
-                </div>
-              )}
-              {line.sizes.length === 0 ? (
-                <button
-                  type="button"
-                  className={`${btnSmall} mt-2 w-full sm:w-auto`}
-                  onClick={() => patchLine(line.id, { sizes: [blankSize(line.quantity || "1")] })}
-                >
-                  <Plus className="size-4" aria-hidden="true" />
-                  Add size
-                </button>
               ) : null}
+
+              <LinePricing line={line} index={index} patchLine={patchLine} />
+
               <div className="mt-2 flex items-center justify-between gap-2 border-t border-line pt-2">
                 <span className="text-xs text-muted">{lineFormula(line)}</span>
                 <div className="flex items-center gap-1">
@@ -1437,7 +1209,7 @@ function Editor({
                   )}
                   <button
                     type="button"
-                    className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-hover hover:text-ink active:bg-active"
+                    className="inline-flex size-8 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-hover hover:text-ink active:bg-active"
                     aria-label={line.manual ? "Use calculated amount" : "Type amount yourself"}
                     onClick={() =>
                       patchLine(line.id, {
@@ -1447,9 +1219,9 @@ function Editor({
                     }
                   >
                     {line.manual ? (
-                      <Lock className="size-4" aria-hidden="true" />
+                      <Lock className="size-4 pointer-events-none" aria-hidden="true" />
                     ) : (
-                      <LockOpen className="size-4" aria-hidden="true" />
+                      <LockOpen className="size-4 pointer-events-none" aria-hidden="true" />
                     )}
                   </button>
                 </div>
@@ -1457,16 +1229,39 @@ function Editor({
             </li>
           ))}
         </ul>
-        <button type="button" className={`${btnSmall} mt-2 w-full sm:w-auto`} onClick={addLine}>
-          <Plus className="size-4" aria-hidden="true" />
-          Add line
+
+        <button type="button" className={`${btnSmall} mt-2.5 w-full sm:w-auto`} onClick={addLine}>
+          <Plus className="size-4 pointer-events-none" aria-hidden="true" />
+          <span className="pointer-events-none">Add line</span>
         </button>
-        <p className="mt-2 text-sm text-muted">
+
+        <p className="mt-2 text-xs text-muted">
           {bill.kind === "quotation"
-            ? "A quotation lists every size under the item, each rounded, then added into Sq.ft. The rate is per sq.ft."
-            : "An invoice can take several sizes on one line. They are rounded, added, and printed as one size list. Leave sizes empty and Sq.ft as “-” to charge the rate only."}
+            ? "Sizes are in feet, length × width. Each area is rounded to a whole sq.ft and added up; the rate is per sq.ft."
+            : "Add sizes to charge per sq.ft, or leave Sq.ft as “-” to charge the rate as it is."}
         </p>
-        <div className="mt-2.5 rounded-2xl border border-line bg-canvas px-3.5 py-3">
+
+        {bill.kind !== "gst" ? (
+          <label className="mt-4 flex cursor-pointer items-center justify-between gap-3 rounded-2xl border border-line px-4 py-3">
+            <span className="min-w-0">
+              <span className="block text-sm font-medium text-ink">Add GST</span>
+              <span className="block text-xs text-muted">CGST 9% + SGST 9% on the total</span>
+            </span>
+            <input
+              type="checkbox"
+              role="switch"
+              className="peer sr-only"
+              checked={bill.gstEnabled}
+              onChange={(event) => patchBill({ gstEnabled: event.target.checked })}
+            />
+            <span
+              aria-hidden="true"
+              className="relative h-6 w-10 shrink-0 rounded-full bg-ink/15 transition-colors after:absolute after:top-0.5 after:left-0.5 after:size-5 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:bg-accent peer-checked:after:translate-x-4 peer-focus-visible:ring-2 peer-focus-visible:ring-ink/30"
+            />
+          </label>
+        ) : null}
+
+        <div className="mt-4 rounded-2xl bg-canvas px-4 py-4">
           {gst ? (
             <>
               <div className="space-y-1.5 text-sm">
@@ -1494,6 +1289,12 @@ function Editor({
                 </span>
               </div>
               <p className="mt-1 text-sm text-muted">{billWords(bill)}</p>
+              {advance !== 0 ? (
+                <div className="mt-1.5 flex items-end justify-between gap-3 border-t border-line pt-1.5">
+                  <span className="text-sm text-muted">{balanceLabel(bill.kind)}</span>
+                  <span className="text-lg font-semibold tabular-nums">{formatInr(balance)}</span>
+                </div>
+              ) : null}
               <p className="mt-1 text-xs text-muted">
                 GST at 9% CGST + 9% SGST, rounded to the nearest rupee.
               </p>
@@ -1516,7 +1317,8 @@ function Editor({
             </>
           )}
         </div>
-        {!gst ? (
+
+        {bill.kind !== "gst" ? (
           <label className="mt-3 block">
             <span className="mb-1 block text-sm font-medium text-muted">{advanceLabel(bill.kind)}</span>
             <input
@@ -1527,6 +1329,11 @@ function Editor({
               aria-label={advanceLabel(bill.kind)}
               onChange={(event) => patchBill({ advance: event.target.value })}
             />
+            {balance < 0 ? (
+              <span className="mt-1 block text-sm font-medium text-danger">
+                The advance is more than the total by ₹{formatInr(-balance)}. Check the amount.
+              </span>
+            ) : null}
             <span className="mt-1 block text-sm text-muted">
               {balanceLabel(bill.kind)} {formatInr(balance)}.{" "}
               {bill.kind === "invoice"
@@ -1536,168 +1343,378 @@ function Editor({
           </label>
         ) : null}
       </section>
-      </>
-      ) : null}
+    </div>
+  );
+}
 
-      {screen === "letterhead" ? (
-      <section className="beui-card space-y-4 rounded-3xl p-5 sm:p-6 shadow-xs">
-        <div className="flex items-center gap-2.5">
-          <span className="grid size-7 place-items-center rounded-xl bg-cream text-olive border border-line/60">
-            <Building2 className="size-4" />
-          </span>
-          <h2 className="text-base font-semibold tracking-tight text-ink">Letterhead</h2>
-        </div>
-        <label className="block">
-            <span className="mb-1 block text-sm font-medium text-muted">Company name</span>
-            <input
-              className={inputClass}
-              value={profile.name}
-              onChange={(event) => setProfile({ name: event.target.value })}
-            />
-          </label>
-          <label className="block">
-            <span className="mb-1 block text-sm font-medium text-muted">Address</span>
-            <textarea
-              className={`${inputClass} min-h-20 py-2`}
-              value={profile.address}
-              onChange={(event) => setProfile({ address: event.target.value })}
-            />
-          </label>
-          <label className="block">
-            <span className="mb-1 block text-sm font-medium text-muted">GSTIN</span>
-            <input
-              className={inputClass}
-              value={profile.gstin}
-              spellCheck={false}
-              onChange={(event) => setProfile({ gstin: event.target.value })}
-            />
-          </label>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block">
-              <span className="mb-1 block text-sm font-medium text-muted">Mobile</span>
-              <input
-                className={inputClass}
-                inputMode="tel"
-                value={profile.mobile}
-                onChange={(event) => setProfile({ mobile: event.target.value })}
-              />
-            </label>
-            <label className="block">
-              <span className="mb-1 block text-sm font-medium text-muted">Email</span>
-              <input
-                className={inputClass}
-                type="email"
-                value={profile.email}
-                onChange={(event) => setProfile({ email: event.target.value })}
-              />
-            </label>
+type PatchLine = (lineId: string, patch: Partial<Omit<Line, "id">>) => void;
+
+/** Per sq.ft or fixed amount, with only the fields that mode needs. */
+function LinePricing({ line, index, patchLine }: { line: Line; index: number; patchLine: PatchLine }) {
+  const mode = chargeMode(line);
+  const setMode = (next: ChargeMode) => {
+    if (next === mode) return;
+    if (next === "fixed") {
+      patchLine(line.id, { charge: "fixed" });
+      return;
+    }
+    const measures = measuresFromSizes(line.sizes);
+    if (measures) patchLine(line.id, { charge: "sqft", ...measures });
+    else patchLine(line.id, { charge: "sqft", sqft: line.sqft.trim() === "-" ? "" : line.sqft });
+  };
+  const field = (label: string, value: string, key: "rate" | "sqft" | "quantity", aria: string) => (
+    <label className="block min-w-0">
+      <span className="mb-0.5 block text-[11px] font-medium text-muted">{label}</span>
+      <input
+        className={valueClass}
+        inputMode="decimal"
+        enterKeyHint="done"
+        value={value}
+        aria-label={aria}
+        onChange={(event) => patchLine(line.id, { [key]: event.target.value })}
+      />
+    </label>
+  );
+
+  return (
+    <div className="mt-3 space-y-3">
+      <div
+        role="radiogroup"
+        aria-label={`How item ${index + 1} is charged`}
+        className="grid grid-cols-2 gap-1 rounded-full bg-field p-1"
+      >
+        {(
+          [
+            ["sqft", "Per sq.ft"],
+            ["fixed", "Fixed amount"],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="radio"
+            aria-checked={mode === id}
+            className={`min-h-9 rounded-full text-xs font-semibold transition-colors ${
+              mode === id ? "glass-rim bg-surface text-ink" : "text-muted hover:text-ink"
+            }`}
+            onClick={() => setMode(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {mode === "sqft" ? (
+        <>
+          {line.sizes.length > 0 ? (
+            <SizeRows line={line} index={index} patchLine={patchLine} />
+          ) : (
+            <button
+              type="button"
+              className={`${btnSmall} w-full sm:w-auto`}
+              onClick={() => patchLine(line.id, { sizes: [blankSize(line.quantity || "1")] })}
+            >
+              <Plus className="size-4" aria-hidden="true" />
+              Add sizes
+            </button>
+          )}
+          <div className="grid grid-cols-2 gap-1.5">
+            {field("Rate per sq.ft (₹)", line.rate, "rate", `Rate per square foot ${index + 1}`)}
+            {field("Sq.ft", line.sqft, "sqft", `Square feet ${index + 1}`)}
           </div>
-          <label className="block">
-            <span className="mb-1 block text-sm font-medium text-muted">Account name</span>
-            <input
-              className={inputClass}
-              value={profile.accountName}
-              onChange={(event) => setProfile({ accountName: event.target.value })}
-            />
-          </label>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block">
-              <span className="mb-1 block text-sm font-medium text-muted">Account number</span>
-              <input
-                className={inputClass}
-                value={profile.accountNo}
-                spellCheck={false}
-                onChange={(event) => setProfile({ accountNo: event.target.value })}
-              />
-            </label>
-            <label className="block">
-              <span className="mb-1 block text-sm font-medium text-muted">IFSC</span>
-              <input
-                className={inputClass}
-                value={profile.ifsc}
-                spellCheck={false}
-                onChange={(event) => setProfile({ ifsc: event.target.value })}
-              />
-            </label>
-            <label className="block">
-              <span className="mb-1 block text-sm font-medium text-muted">Branch</span>
-              <input
-                className={inputClass}
-                value={profile.branch}
-                onChange={(event) => setProfile({ branch: event.target.value })}
-              />
-            </label>
-            <label className="block">
-              <span className="mb-1 block text-sm font-medium text-muted">Bank</span>
-              <input
-                className={inputClass}
-                value={profile.bank}
-                onChange={(event) => setProfile({ bank: event.target.value })}
-              />
-            </label>
+        </>
+      ) : (
+        <>
+          <div className="grid grid-cols-[minmax(0,1fr)_5.5rem] gap-1.5">
+            {field("Amount (₹)", line.rate, "rate", `Fixed amount ${index + 1}`)}
+            {field("Qty", line.quantity, "quantity", `Quantity ${index + 1}`)}
           </div>
-          <label className="block">
-            <span className="mb-1 block text-sm font-medium text-muted">Invoice declaration</span>
-            <textarea
-              className={`${inputClass} min-h-20 py-2`}
-              value={profile.declarationInvoice}
-              onChange={(event) => setProfile({ declarationInvoice: event.target.value })}
-            />
-          </label>
-          <label className="block">
-            <span className="mb-1 block text-sm font-medium text-muted">Quotation declaration</span>
-            <textarea
-              className={`${inputClass} min-h-20 py-2`}
-              value={profile.declarationQuote}
-              onChange={(event) => setProfile({ declarationQuote: event.target.value })}
-            />
-          </label>
-          <div>
-            <span className="mb-1 block text-sm font-medium text-muted">Authorised signature</span>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/*"
-              className="sr-only"
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                event.target.value = "";
-                if (!file) return;
-                void readSignature(file)
-                  .then((signature) => {
-                    setSigError("");
-                    setProfile({ signature });
-                  })
-                  .catch(() => setSigError("Could not read that image. Try a PNG or JPG."));
-              }}
-            />
-            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-              <button type="button" className={`${btnGhost} w-full sm:w-auto`} onClick={() => fileRef.current?.click()}>
-                <ImagePlus className="size-4" aria-hidden="true" />
-                Upload signature
+          <p className="text-xs text-muted">
+            Charged once, e.g. transport or labour. Qty is printed for reference and does not multiply the amount.
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
+const SIZE_GRID = "grid grid-cols-[minmax(0,1fr)_3rem_4.25rem_2rem] items-center gap-1.5";
+
+/** Measurements as a small table: length × width in feet, pieces, and the rounded area. */
+function SizeRows({
+  line,
+  index,
+  patchLine,
+}: {
+  line: Line;
+  index: number;
+  patchLine: (lineId: string, patch: Partial<Omit<Line, "id">>) => void;
+}) {
+  const update = (sizes: SizePart[]) => {
+    const measures = measuresFromSizes(sizes);
+    patchLine(line.id, measures ? { sizes, ...measures } : { sizes });
+  };
+  const total = line.sizes.reduce((sum, part) => sum + (partSqft(part) ?? 0), 0);
+  return (
+    <div>
+      <div className={`${SIZE_GRID} mb-1 px-0.5 text-[11px] font-medium text-muted`}>
+        <span>Size (L × W, ft)</span>
+        <span>Pcs</span>
+        <span className="text-right">Area</span>
+        <span />
+      </div>
+      <div className="space-y-1.5">
+        {line.sizes.map((part, sizeIndex) => {
+          const area = partSqft(part);
+          return (
+            <div key={part.id} className={SIZE_GRID}>
+              <input
+                className={`${valueClass} px-2!`}
+                value={part.size}
+                placeholder="12 x 10"
+                aria-label={`Size ${index + 1}.${sizeIndex + 1}, length by width in feet`}
+                onChange={(event) =>
+                  update(line.sizes.map((item) => (item.id === part.id ? { ...item, size: event.target.value } : item)))
+                }
+              />
+              <input
+                className={`${valueClass} px-1! text-center`}
+                inputMode="decimal"
+                enterKeyHint="done"
+                value={part.quantity}
+                aria-label={`Pieces for size ${index + 1}.${sizeIndex + 1}`}
+                onChange={(event) =>
+                  update(
+                    line.sizes.map((item) => (item.id === part.id ? { ...item, quantity: event.target.value } : item)),
+                  )
+                }
+              />
+              <span
+                className={`text-right text-sm tabular-nums ${area == null ? "text-faint" : "font-medium text-ink"}`}
+              >
+                {area == null ? "—" : `${area} sq.ft`}
+              </span>
+              <button
+                type="button"
+                className="inline-flex size-8 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-danger-soft hover:text-danger"
+                aria-label={`Remove size ${index + 1}.${sizeIndex + 1}`}
+                onClick={() => update(line.sizes.filter((item) => item.id !== part.id))}
+              >
+                <Trash2 className="size-4" aria-hidden="true" />
               </button>
-              {profile.signature ? (
-                <button type="button" className={`${btnQuiet} w-full sm:w-auto`} onClick={() => setProfile({ signature: "" })}>
-                  Remove
-                </button>
-              ) : null}
             </div>
+          );
+        })}
+      </div>
+      <div className="mt-2 flex items-center justify-between gap-2">
+        <button
+          type="button"
+          className={btnSmall}
+          onClick={() => patchLine(line.id, { sizes: [...line.sizes, blankSize(line.quantity || "1")] })}
+        >
+          <Plus className="size-4" aria-hidden="true" />
+          Add size
+        </button>
+        {line.sizes.length > 1 && total > 0 ? (
+          <span className="text-sm font-semibold tabular-nums text-ink">Total {total} sq.ft</span>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+interface LetterheadPanelProps {
+  profile: Profile;
+  setProfile: (patch: Partial<Profile>) => void;
+  restoreLetterhead: () => void;
+  sigError: string;
+  setSigError: (value: string) => void;
+  fileRef: RefObject<HTMLInputElement | null>;
+  onBack: () => void;
+}
+
+function LetterheadPanel({
+  profile,
+  setProfile,
+  restoreLetterhead,
+  sigError,
+  setSigError,
+  fileRef,
+  onBack,
+}: LetterheadPanelProps) {
+  return (
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-4 pb-6 sm:px-6 md:pb-10">
+      <button type="button" onClick={onBack} className={backLink}>
+        ← Bills
+      </button>
+
+      <div>
+        <h1 className="text-xl font-semibold tracking-tight text-ink">Letterhead</h1>
+        <p className="mt-0.5 text-sm text-muted">Printed at the top and foot of every bill.</p>
+      </div>
+
+      <section className={`${sectionClass} space-y-3`}>
+        <h2 className="text-sm font-semibold text-ink">Company</h2>
+        <label className="block">
+          <span className="mb-1 block text-sm font-medium text-muted">Company name</span>
+          <input
+            className={inputClass}
+            value={profile.name}
+            onChange={(event) => setProfile({ name: event.target.value })}
+          />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-sm font-medium text-muted">Address</span>
+          <textarea
+            className={`${inputClass} min-h-20 py-2`}
+            value={profile.address}
+            onChange={(event) => setProfile({ address: event.target.value })}
+          />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-sm font-medium text-muted">GSTIN</span>
+          <input
+            className={inputClass}
+            value={profile.gstin}
+            spellCheck={false}
+            onChange={(event) => setProfile({ gstin: event.target.value })}
+          />
+        </label>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block">
+            <span className="mb-1 block text-sm font-medium text-muted">Mobile</span>
+            <input
+              className={inputClass}
+              inputMode="tel"
+              value={profile.mobile}
+              onChange={(event) => setProfile({ mobile: event.target.value })}
+            />
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-sm font-medium text-muted">Email</span>
+            <input
+              className={inputClass}
+              type="email"
+              value={profile.email}
+              onChange={(event) => setProfile({ email: event.target.value })}
+            />
+          </label>
+        </div>
+      </section>
+
+      <section className={`${sectionClass} space-y-3`}>
+        <h2 className="text-sm font-semibold text-ink">Bank details</h2>
+        <label className="block">
+          <span className="mb-1 block text-sm font-medium text-muted">Account name</span>
+          <input
+            className={inputClass}
+            value={profile.accountName}
+            onChange={(event) => setProfile({ accountName: event.target.value })}
+          />
+        </label>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block">
+            <span className="mb-1 block text-sm font-medium text-muted">Account number</span>
+            <input
+              className={inputClass}
+              value={profile.accountNo}
+              spellCheck={false}
+              onChange={(event) => setProfile({ accountNo: event.target.value })}
+            />
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-sm font-medium text-muted">IFSC</span>
+            <input
+              className={inputClass}
+              value={profile.ifsc}
+              spellCheck={false}
+              onChange={(event) => setProfile({ ifsc: event.target.value })}
+            />
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-sm font-medium text-muted">Branch</span>
+            <input
+              className={inputClass}
+              value={profile.branch}
+              onChange={(event) => setProfile({ branch: event.target.value })}
+            />
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-sm font-medium text-muted">Bank</span>
+            <input
+              className={inputClass}
+              value={profile.bank}
+              onChange={(event) => setProfile({ bank: event.target.value })}
+            />
+          </label>
+        </div>
+      </section>
+
+      <section className={`${sectionClass} space-y-3`}>
+        <h2 className="text-sm font-semibold text-ink">Declaration and signature</h2>
+        <label className="block">
+          <span className="mb-1 block text-sm font-medium text-muted">Invoice declaration</span>
+          <textarea
+            className={`${inputClass} min-h-20 py-2`}
+            value={profile.declarationInvoice}
+            onChange={(event) => setProfile({ declarationInvoice: event.target.value })}
+          />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-sm font-medium text-muted">Quotation declaration</span>
+          <textarea
+            className={`${inputClass} min-h-20 py-2`}
+            value={profile.declarationQuote}
+            onChange={(event) => setProfile({ declarationQuote: event.target.value })}
+          />
+        </label>
+        <div>
+          <span className="mb-1 block text-sm font-medium text-muted">Authorised signature</span>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            className="sr-only"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (!file) return;
+              void readSignature(file)
+                .then((signature) => {
+                  setSigError("");
+                  setProfile({ signature });
+                })
+                .catch(() => setSigError("Could not read that image. Try a PNG or JPG."));
+            }}
+          />
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+            <button type="button" className={`${btnGhost} w-full sm:w-auto`} onClick={() => fileRef.current?.click()}>
+              <ImagePlus className="size-4 pointer-events-none" aria-hidden="true" />
+              <span className="pointer-events-none">Upload signature</span>
+            </button>
             {profile.signature ? (
-              <img
-                src={profile.signature}
-                alt="Signature preview"
-                className="mt-2 h-14 w-full object-contain object-left"
-              />
-            ) : (
-              <p className="mt-2 text-sm text-muted">The signature from your original bill is used until you upload another.</p>
-            )}
-            {sigError ? <p className="mt-2 text-sm text-ink">{sigError}</p> : null}
+              <button type="button" className={`${btnQuiet} w-full sm:w-auto`} onClick={() => setProfile({ signature: "" })}>
+                Remove
+              </button>
+            ) : null}
           </div>
+          {profile.signature ? (
+            <img
+              src={profile.signature}
+              alt="Signature preview"
+              className="mt-2 h-14 w-full object-contain object-left"
+            />
+          ) : (
+            <p className="mt-2 text-sm text-muted">The signature from your original bill is used until you upload another.</p>
+          )}
+          {sigError ? <p className="mt-2 text-sm text-danger">{sigError}</p> : null}
+        </div>
+        <div className="pt-2">
           <button type="button" className={`${btnQuiet} w-full sm:w-auto`} onClick={restoreLetterhead}>
             Restore original letterhead
           </button>
+        </div>
       </section>
-      ) : null}
     </div>
   );
 }
@@ -1712,8 +1729,8 @@ function CloudBadge({ onOpen }: { onOpen: () => void }) {
       : status === "saved"
         ? "Saved"
         : saving
-          ? "Saving..."
-          : "Syncing...";
+          ? "Saving…"
+          : "Connecting…";
 
   return (
     <button
@@ -1721,21 +1738,18 @@ function CloudBadge({ onOpen }: { onOpen: () => void }) {
       onClick={onOpen}
       aria-label={`Cloud workspace: ${label}. Open cloud settings`}
       title={`Cloud workspace: ${label}`}
-      className={`inline-flex min-h-9 shrink-0 items-center gap-2 rounded-full border border-line/80 bg-surface/80 px-2.5 py-1 text-xs font-medium transition-all duration-150 hover:border-olive/30 hover:bg-surface active:scale-95 ${
-        status === "error" ? "text-danger border-danger/30" : "text-muted hover:text-ink"
+      className={`inline-flex min-h-9 shrink-0 items-center gap-2 rounded-full px-2 text-xs transition-colors hover:bg-hover ${
+        status === "error" ? "text-danger" : "text-muted hover:text-ink"
       }`}
     >
       {status === "saved" ? (
-        <span className="relative flex size-2">
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-          <span className="relative inline-flex size-2 rounded-full bg-emerald-500" />
-        </span>
+        <span className="inline-flex size-2 rounded-full bg-emerald-500" />
       ) : status === "error" ? (
         <span className="inline-flex size-2 rounded-full bg-danger" />
       ) : (
-        <Loader2 className="size-3.5 animate-spin text-olive" aria-hidden="true" />
+        <Loader2 className="size-3.5 animate-spin text-accent" aria-hidden="true" />
       )}
-      <span className="hidden sm:inline font-medium text-[11.5px]">{label}</span>
+      <span className="hidden sm:inline">{label}</span>
     </button>
   );
 }
@@ -1750,86 +1764,45 @@ function NewDocumentModal({
   onSelectKind: (kind: DocKind) => void;
 }) {
   const options = [
-    {
-      kind: "invoice" as const,
-      title: "Commercial Invoice",
-      subtitle: "Standard bill for products and completed works with payment details",
-      badge: "Most Common",
-      badgeColor: "bg-brass/10 text-brass border-brass/20",
-      icon: ReceiptText,
-      iconBg: "bg-cream text-olive",
-    },
-    {
-      kind: "quotation" as const,
-      title: "Quotation / Estimate",
-      subtitle: "Includes itemized dimensions (ft), sq.ft calculation and rate breakdown",
-      badge: "With Sizes",
-      badgeColor: "bg-amber-50 text-amber-800 border-amber-200",
-      icon: Calculator,
-      iconBg: "bg-amber-100 text-amber-900",
-    },
-    {
-      kind: "gst" as const,
-      title: "GST Tax Invoice",
-      subtitle: "Official GST tax invoice with buyer GSTIN, destination, and vehicle number",
-      badge: "Tax Invoice",
-      badgeColor: "bg-emerald-50 text-emerald-800 border-emerald-200",
-      icon: Truck,
-      iconBg: "bg-emerald-100 text-emerald-900",
-    },
+    { kind: "invoice" as const, title: "Invoice", subtitle: "Items, totals and bank details", icon: ReceiptText },
+    { kind: "quotation" as const, title: "Quotation", subtitle: "Sizes in feet, sq.ft and rate", icon: Calculator },
+    { kind: "gst" as const, title: "GST tax invoice", subtitle: "GSTIN, destination and vehicle", icon: Truck },
   ];
 
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="menu-overlay no-print fixed inset-0 z-50 bg-[#2b2418]/35 backdrop-blur-[6px]" />
-        <Dialog.Content className="modal-content beui-card no-print fixed inset-x-4 top-[50%] z-50 mx-auto max-w-md -translate-y-1/2 rounded-3xl p-5 text-ink shadow-[0_24px_60px_-16px_rgba(74,58,34,0.28)] outline-none sm:p-6">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <Dialog.Title className="text-xl font-bold tracking-tight text-ink">
-                Create New Document
-              </Dialog.Title>
-              <Dialog.Description className="mt-1 text-xs text-muted">
-                Select the type of bill or estimate you would like to start.
-              </Dialog.Description>
-            </div>
+        <Dialog.Overlay className="menu-overlay no-print fixed inset-0 z-50 bg-black/30" />
+        <Dialog.Content className="modal-content no-print fixed inset-x-4 top-1/2 z-50 mx-auto max-w-sm -translate-y-1/2 rounded-3xl bg-surface p-4 text-ink shadow-2xl outline-none">
+          <div className="flex items-center justify-between gap-3 pl-1">
+            <Dialog.Title className="text-base font-semibold text-ink">New document</Dialog.Title>
             <Dialog.Close asChild>
               <button
                 type="button"
-                className="inline-flex size-8 items-center justify-center rounded-full text-muted transition-colors hover:bg-hover hover:text-ink active:scale-95"
+                className="inline-flex size-8 items-center justify-center rounded-full text-muted transition-colors hover:bg-hover hover:text-ink"
                 aria-label="Close"
               >
                 <X className="size-4" />
               </button>
             </Dialog.Close>
           </div>
+          <Dialog.Description className="sr-only">Choose the kind of bill to start.</Dialog.Description>
 
-          <div className="mt-4 space-y-2.5">
+          <div className="mt-2 flex flex-col">
             {options.map((opt) => {
               const Icon = opt.icon;
               return (
                 <button
                   key={opt.kind}
                   type="button"
-                  className="group flex w-full items-start gap-3.5 rounded-2xl border border-line/70 bg-field/60 p-3.5 text-left transition-all duration-200 hover:border-olive/40 hover:bg-surface hover:shadow-xs active:scale-[0.98]"
+                  className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-hover active:bg-active"
                   onClick={() => onSelectKind(opt.kind)}
                 >
-                  <span className={`grid size-10 shrink-0 place-items-center rounded-xl ${opt.iconBg} shadow-2xs border border-line/50 transition-transform group-hover:scale-105`}>
-                    <Icon className="size-5" />
+                  <Icon className="size-4 shrink-0 text-muted" />
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium text-ink">{opt.title}</span>
+                    <span className="block text-xs text-muted">{opt.subtitle}</span>
                   </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-semibold text-ink group-hover:text-olive">
-                        {opt.title}
-                      </span>
-                      <span className={`rounded-full border px-2 py-0.2 text-[9.5px] font-semibold ${opt.badgeColor}`}>
-                        {opt.badge}
-                      </span>
-                    </div>
-                    <p className="mt-0.5 text-xs text-muted leading-relaxed">
-                      {opt.subtitle}
-                    </p>
-                  </div>
                 </button>
               );
             })}
@@ -1873,23 +1846,5 @@ function ScaledBill({ children }: { children: ReactNode }) {
         </div>
       </div>
     </div>
-  );
-}
-
-function MenuIcon({ className = "size-5" }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
-      <path d="M4 7h16M4 12h16M4 17h16" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function HouseMark() {
-  return (
-    <svg viewBox="0 0 32 32" className="size-6" aria-hidden="true">
-      <path d="M5 14.5 16 5l11 9.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
-      <path d="M8 13.5V27h16V13.5" fill="none" stroke="currentColor" strokeWidth="2" />
-      <path d="M14 27v-6h4v6" fill="none" stroke="var(--color-brass)" strokeWidth="1.8" />
-    </svg>
   );
 }
