@@ -42,6 +42,7 @@ type DocRow = {
   vehicle_number: string;
   destination: string;
   copy_type: string;
+  gst_enabled: boolean | null;
   advance: string;
   lines: unknown;
   deleted_at: number | null;
@@ -75,6 +76,7 @@ function toBill(row: DocRow): Bill {
     vehicleNumber: row.vehicle_number ?? "",
     destination: row.destination ?? "",
     copyType: row.copy_type === "transport" ? "transport" : "original",
+    gstEnabled: row.gst_enabled === true,
     lines: normalizeLines(row.lines),
     advance: row.advance ?? "",
     updatedAt: Number(row.updated_at) || 0,
@@ -96,13 +98,13 @@ async function insertDocument(sql: Sql, bill: Bill, at: number): Promise<void> {
   await sql`
     insert into documents (
       id, kind, doc_date, number, customer_id, customer_name, buyer,
-      buyer_gstin, phone, state, code, vehicle_number, destination, copy_type, advance,
+      buyer_gstin, phone, state, code, vehicle_number, destination, copy_type, gst_enabled, advance,
       lines, deleted_at, updated_at
     ) values (
       ${bill.id}, ${bill.kind}, ${bill.date}, ${bill.number}, ${bill.customerId},
       ${bill.customerName}, ${bill.buyer}, ${bill.buyerGstin}, ${bill.phone},
       ${bill.state}, ${bill.code}, ${bill.vehicleNumber}, ${bill.destination},
-      ${bill.copyType}, ${bill.advance}, ${JSON.stringify(bill.lines)}::jsonb, null, ${at}
+      ${bill.copyType}, ${bill.gstEnabled}, ${bill.advance}, ${JSON.stringify(bill.lines)}::jsonb, null, ${at}
     )
     on conflict (id) do nothing
   `;
@@ -118,7 +120,7 @@ export const getCloudWorkspace = createServerFn({ method: "GET" }).handler(
 async function loadAll(sql: Sql): Promise<CloudWorkspace> {
   const activeRows = await sql<DocRow>`
     select id, kind, doc_date, number, customer_id, customer_name, buyer,
-           buyer_gstin, phone, state, code, vehicle_number, destination, copy_type, advance,
+           buyer_gstin, phone, state, code, vehicle_number, destination, copy_type, gst_enabled, advance,
            lines, deleted_at, updated_at
     from documents
     where deleted_at is null
@@ -126,7 +128,7 @@ async function loadAll(sql: Sql): Promise<CloudWorkspace> {
   `;
   const trashedRows = await sql<DocRow>`
     select id, kind, doc_date, number, customer_id, customer_name, buyer,
-           buyer_gstin, phone, state, code, vehicle_number, destination, copy_type, advance,
+           buyer_gstin, phone, state, code, vehicle_number, destination, copy_type, gst_enabled, advance,
            lines, deleted_at, updated_at
     from documents
     where deleted_at is not null
@@ -160,13 +162,13 @@ export const saveDocument = createServerFn({ method: "POST" })
     await sql`
       insert into documents (
         id, kind, doc_date, number, customer_id, customer_name, buyer,
-        buyer_gstin, phone, state, code, vehicle_number, destination, copy_type, advance,
+        buyer_gstin, phone, state, code, vehicle_number, destination, copy_type, gst_enabled, advance,
         lines, deleted_at, updated_at
       ) values (
         ${data.id}, ${data.kind}, ${data.date}, ${data.number}, ${data.customerId},
         ${data.customerName}, ${data.buyer}, ${data.buyerGstin}, ${data.phone},
         ${data.state}, ${data.code}, ${data.vehicleNumber}, ${data.destination},
-        ${data.copyType}, ${data.advance}, ${JSON.stringify(data.lines)}::jsonb, null, ${data.updatedAt}
+        ${data.copyType}, ${data.gstEnabled}, ${data.advance}, ${JSON.stringify(data.lines)}::jsonb, null, ${data.updatedAt}
       )
       on conflict (id) do update set
         kind = excluded.kind,
@@ -182,6 +184,7 @@ export const saveDocument = createServerFn({ method: "POST" })
         vehicle_number = excluded.vehicle_number,
         destination = excluded.destination,
         copy_type = excluded.copy_type,
+        gst_enabled = excluded.gst_enabled,
         advance = excluded.advance,
         lines = excluded.lines,
         deleted_at = null,

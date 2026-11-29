@@ -1,35 +1,37 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Outfit", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Outfit", ui-sans-serif, system-ui, sans-serif;
-  --color-canvas: #f8f5ef;
+  /* Neutral, Mobbin-inspired: near-black ink on white, gray text, no brand hue. */
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --color-canvas: #f6f6f6;
   --color-surface: #ffffff;
-  --color-ink: #211d18;
-  --color-muted: #6e6559;
-  --color-line: #e6ded2;
-  --color-olive: #7c6134;
-  --color-olive-deep: #654d28;
-  --color-cream: #f4ede1;
-  --color-brass: #8a6a3a;
-  --color-field: #fbf8f2;
-  --color-hover: #f4ede1;
-  --color-active: #ece2d2;
-  --color-selected: #f1e9dc;
-  --color-danger: #a33a1a;
-  --color-danger-muted: #8f5a45;
-  --color-danger-soft: #fdf0ea;
-  --color-danger-line: #f0c9bb;
-  --color-danger-hover: #fbe4dc;
-  --color-danger-active: #f7d9cf;
-  --color-danger-deep: #8f2f12;
-  --color-ok: #5a8f5a;
+  --color-ink: #141414;
+  --color-muted: #707070;
+  --color-faint: #adadad;
+  --color-line: #ebebeb;
+  --color-accent: #141414;
+  --color-accent-deep: #2e2e2e;
+  --color-tint: #f0f0f0;
+  --color-field: #f4f4f4;
+  --color-hover: #f0f0f0;
+  --color-active: #e6e6e6;
+  --color-selected: #f0f0f0;
+  --color-danger: #d92d20;
+  --color-danger-muted: #b42318;
+  --color-danger-soft: #fef3f2;
+  --color-danger-line: #fecdca;
+  --color-danger-hover: #fee4e2;
+  --color-danger-active: #fdd9d6;
+  --color-danger-deep: #b42318;
+  --color-ok: #12b76a;
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
     color-scheme: light;
+    font-feature-settings: "cv11", "ss01";
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     -webkit-text-size-adjust: 100%;
@@ -38,14 +40,12 @@
   body {
     margin: 0;
     background-color: var(--color-canvas);
-    background-image: linear-gradient(180deg, #fdfbf7 0, var(--color-canvas) 28rem);
-    background-repeat: no-repeat;
     color: var(--color-ink);
     padding-left: env(safe-area-inset-left);
     padding-right: env(safe-area-inset-right);
   }
   ::selection {
-    background: #e8dcc6;
+    background: #e0e0e0;
     color: var(--color-ink);
   }
   button:not(:disabled),
@@ -71,51 +71,93 @@
   details > summary::-webkit-details-marker { display: none; }
 }
 
-/* Room for the floating phone dock, and the total card when it is open. */
+/* Room for the floating phone dock, and the total bar when it is open. */
 .with-dock {
-  padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+  padding-bottom: calc(6rem + env(safe-area-inset-bottom));
 }
 .with-dock-total {
-  padding-bottom: calc(9.75rem + env(safe-area-inset-bottom));
+  padding-bottom: calc(10.5rem + env(safe-area-inset-bottom));
 }
 
-/* beUI Pro inspired dynamic floating islands & cards */
-.dock-metal,
-.dock-island {
-  border: 1px solid rgba(230, 222, 210, 0.85);
-  background: rgba(255, 254, 251, 0.92);
-  box-shadow:
-    0 20px 40px -10px rgba(74, 58, 34, 0.18),
-    0 4px 12px -2px rgba(74, 58, 34, 0.08),
-    inset 0 1px 0 rgba(255, 255, 255, 0.95);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
+/* Floating phone dock and total bar: one surface, one shadow. */
+.dock-island,
+.beui-capsule {
+  border: 1px solid var(--color-line);
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 8px 24px -10px rgba(0, 0, 0, 0.16);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
 .beui-card {
-  border: 1px solid rgba(230, 222, 210, 0.85);
-  background: rgba(255, 255, 255, 0.94);
-  box-shadow:
-    0 4px 20px -2px rgba(74, 58, 34, 0.05),
-    0 1px 3px rgba(74, 58, 34, 0.03),
-    inset 0 1px 0 rgba(255, 255, 255, 0.95);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
 }
 
-.beui-capsule {
-  border: 1px solid rgba(230, 222, 210, 0.9);
-  background: rgba(255, 255, 255, 0.96);
-  box-shadow:
-    0 14px 36px -8px rgba(74, 58, 34, 0.16),
-    0 2px 8px -1px rgba(74, 58, 34, 0.06),
-    inset 0 1px 0 rgba(255, 255, 255, 0.95);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+/*
+ * Apple-style metallic glass rim for buttons.
+ * A 1px gradient ring drawn with a masked ::before (so it follows any radius),
+ * lit from the top like brushed metal, plus a soft inner top highlight.
+ * .glass-rim       light surfaces (gray / white buttons)
+ * .glass-rim-dark  dark surfaces (the black primary buttons)
+ */
+.glass-rim,
+.glass-rim-dark {
+  position: relative;
+  isolation: isolate;
 }
-
-.beui-tab-indicator {
-  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+.glass-rim::before,
+.glass-rim-dark::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  padding: 1px;
+  border-radius: inherit;
+  pointer-events: none;
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  transition: opacity 150ms ease;
+}
+.glass-rim {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 1px 2px rgba(0, 0, 0, 0.06);
+}
+.glass-rim::before {
+  background: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 1) 0%,
+    rgba(214, 214, 218, 0.9) 30%,
+    rgba(160, 160, 166, 0.55) 55%,
+    rgba(214, 214, 218, 0.9) 80%,
+    rgba(255, 255, 255, 1) 100%
+  );
+}
+.glass-rim-dark {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.4),
+    0 1px 2px rgba(0, 0, 0, 0.18),
+    0 4px 12px -4px rgba(0, 0, 0, 0.25);
+}
+.glass-rim-dark::before {
+  background: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.55) 0%,
+    rgba(255, 255, 255, 0.12) 35%,
+    rgba(255, 255, 255, 0.04) 60%,
+    rgba(255, 255, 255, 0.3) 100%
+  );
+}
+.glass-rim:active::before,
+.glass-rim-dark:active::before {
+  opacity: 0.6;
 }
 
 @media (min-width: 768px) {
@@ -134,8 +176,19 @@
   }
 }
 
-/* Printed bill — Cambria metrics from the original AV Interior invoice. */
+/* Printed invoice and quotation.
+ * Three densities share one layout; only the variables change:
+ *   d0 normal, d1 compact, d2 tight (used only to keep a bill on one page). */
 .sheet {
+  --fs: 11pt;
+  --fs-small: 9pt;
+  --fs-name: 14pt;
+  --fs-title: 17pt;
+  --cell-y: 1.1mm;
+  --cell-x: 1.6mm;
+  --block-y: 2.2mm;
+  --block-x: 3.4mm;
+  --sign-h: 26mm;
   width: 210mm;
   min-height: 297mm;
   box-sizing: border-box;
@@ -143,89 +196,159 @@
   background: #fff;
   color: #111;
   font-family: Caladea, Cambria, "Palatino Linotype", Palatino, "Times New Roman", serif;
-  font-size: 11pt;
+  font-size: var(--fs);
   line-height: 1.28;
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
 }
+.sheet.d1 {
+  --fs: 10pt;
+  --fs-small: 8.5pt;
+  --fs-name: 13pt;
+  --fs-title: 15pt;
+  --cell-y: 0.8mm;
+  --block-y: 1.6mm;
+  --sign-h: 22mm;
+  padding: 9mm 13mm 9mm;
+}
+.sheet.d2 {
+  --fs: 9pt;
+  --fs-small: 8pt;
+  --fs-name: 12pt;
+  --fs-title: 13pt;
+  --cell-y: 0.5mm;
+  --cell-x: 1.3mm;
+  --block-y: 1.2mm;
+  --block-x: 2.8mm;
+  --sign-h: 19mm;
+  padding: 7mm 11mm 7mm;
+  line-height: 1.22;
+}
 .sheet * { box-sizing: border-box; }
 @media screen {
-  .sheet { box-shadow: 0 22px 60px -18px rgb(74 58 34 / 28%); }
+  .sheet { box-shadow: 0 1px 2px rgb(0 0 0 / 6%), 0 12px 40px -16px rgb(0 0 0 / 18%); }
 }
+
+/* Fixed A4 pages: rows flow onto continuation pages only when one page is not enough. */
+.sheet-stack {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8mm;
+  width: 210mm;
+}
+.sheet-page {
+  position: relative;
+  height: 297mm;
+  min-height: 297mm;
+  overflow: hidden;
+}
+.sheet-measure {
+  position: absolute;
+  top: 0;
+  left: -100000px;
+  width: 210mm;
+  visibility: hidden;
+  pointer-events: none;
+}
+.page-no {
+  position: absolute;
+  right: 14.5mm;
+  bottom: 4mm;
+  left: 14.5mm;
+  font-size: 8.5pt;
+  color: #555;
+  text-align: right;
+}
+
 .doc-title {
-  margin: 0 0 3.5mm;
+  margin: 0 0 2.6mm;
   text-align: center;
-  font-size: 18pt;
+  font-size: var(--fs-title);
   font-weight: 700;
-  letter-spacing: 0.01em;
+  letter-spacing: 0.04em;
   line-height: 1.1;
 }
-.copy-badge {
-  margin: -1.8mm 0 3mm;
-  text-align: center;
-  font-size: 8.5pt;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  color: #444;
-}
-.copy-transport { color: #7a2e0e; }
 .frame { border: 1px solid #111; }
+
+/* Company header: details on the left, number and date in an aligned box. */
 .co {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 12px;
-  padding: 3.2mm 3.4mm 2.8mm;
+  gap: 4mm;
+  padding: var(--block-y) var(--block-x);
   border-bottom: 1px solid #222;
 }
 .co-main { min-width: 0; }
-.co-date {
-  flex: none;
-  text-align: right;
-  font-size: 11pt;
-  line-height: 1.35;
-  white-space: nowrap;
-}
 .co-name {
-  font-size: 14pt;
+  font-size: var(--fs-name);
   font-weight: 700;
   line-height: 1.15;
 }
-.co-lines { margin-top: 1.2mm; font-size: 11pt; line-height: 1.28; }
+.co-lines { margin-top: 0.8mm; line-height: 1.28; }
+.co-sep { margin-left: 4mm; }
+.co-date {
+  display: grid;
+  flex: none;
+  grid-template-columns: auto auto;
+  column-gap: 2mm;
+  row-gap: 0.4mm;
+  margin: 0;
+  white-space: nowrap;
+}
+.co-date dt::after { content: " :"; }
+.co-date dd {
+  margin: 0;
+  font-weight: 700;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.cont-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 4mm;
+  padding: var(--block-y) var(--block-x);
+  border-bottom: 1px solid #222;
+  line-height: 1.3;
+}
+.cont-main { min-width: 0; }
+.cont-name { font-size: calc(var(--fs) + 1pt); font-weight: 700; }
+.cont-buyer { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cont-meta { flex: none; text-align: right; white-space: nowrap; }
+
 .buyer-bar {
-  padding: 1.1mm 3.4mm;
+  padding: 0.9mm var(--block-x);
   border-bottom: 1px solid #222;
   background: #f2f2f2;
   box-shadow: inset 0 0 0 999px #f2f2f2;
-  font-size: 11pt;
   font-weight: 700;
   letter-spacing: 0.06em;
 }
-.buyer { padding: 2.4mm 3.4mm 2.8mm; font-size: 11pt; line-height: 1.32; }
-.buyer-text { white-space: pre-wrap; min-height: 2.4em; }
-.state-line {
+.buyer { padding: var(--block-y) var(--block-x); line-height: 1.3; }
+.buyer-text { white-space: pre-wrap; }
+.buyer-grid {
   display: grid;
   grid-template-columns: 58% 42%;
+  margin-top: 0.6mm;
 }
-.transport-line {
-  display: grid;
-  grid-template-columns: 58% 42%;
-  margin-top: 1.2mm;
-  padding-top: 1.2mm;
-  border-top: 1px dashed #aaa;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-}
+.buyer-grid span:empty { display: none; }
+.buyer-grid span:empty + span { grid-column: 1; }
+
+/* Items: fixed columns sized for the largest amounts (₹ 99,99,99,999.00). */
 .items {
   width: 100%;
   border-collapse: collapse;
-  font-size: 11pt;
+  table-layout: fixed;
+  font-size: var(--fs);
 }
 .items th,
 .items td {
   border-right: 1px solid #9a9a9a;
   border-bottom: 1px solid #9a9a9a;
-  padding: 1.15mm 1.6mm;
+  padding: var(--cell-y) var(--cell-x);
   vertical-align: middle;
   font-weight: 400;
 }
@@ -240,86 +363,109 @@
   color: #111;
   font-weight: 700;
   text-align: center;
-  padding: 1.5mm 1.2mm;
-  line-height: 1.2;
+  line-height: 1.15;
+  white-space: nowrap;
 }
-.items thead th:last-child { border-right-color: #8fa56a; }
-.c-sno { width: 9%; }
-.c-desc { width: 46%; }
-.c-qty { width: 12%; }
-.c-rate { width: 9%; }
-.c-sq { width: 11%; }
-.c-amt { width: 13%; }
-.ctr { text-align: center; }
+.items thead th.th-desc { text-align: left; }
+.c-sno { width: 6%; }
+.c-desc { width: 48%; }
+.c-qty { width: 7.5%; }
+.c-rate { width: 11%; }
+.c-sq { width: 9%; }
+.c-amt { width: 18.5%; }
+.ctr {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .num {
   text-align: right;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .desc { text-align: left; white-space: pre-wrap; word-break: break-word; }
-.size-note { margin-top: 0.4mm; font-size: 9pt; line-height: 1.25; }
-.pad td { height: 7.4mm; }
-.items tfoot td {
+.items td.top { vertical-align: top; }
+.items tr.fill td { padding: 0; border-bottom: none; }
+
+/* Measurements: one compact line under the description. */
+.size-line {
+  margin-top: 0.3mm;
+  color: #333;
+  font-size: var(--fs-small);
+  line-height: 1.25;
+  white-space: normal;
+  font-variant-numeric: tabular-nums;
+}
+.size-lbl { font-weight: 700; }
+.size-part { white-space: nowrap; }
+
+.items .totals td {
   border-right: none;
   background: #fff;
 }
-.items tfoot td.lbl {
+.items .totals tr:first-child td { border-top: 1px solid #9a9a9a; }
+.items .totals td.lbl {
+  padding-right: 3mm;
   text-align: right;
   font-style: italic;
-  padding-right: 3mm;
 }
-.items tfoot td.amt {
+.items .totals td.amt {
   border-left: 1px solid #9a9a9a;
   text-align: right;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
   font-style: normal;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
-.items tfoot tr.gap td { height: 6.2mm; }
-.items tfoot tr.grand td.lbl { font-weight: 700; }
+.items .totals tr.grand td { font-weight: 700; }
+.items .totals tr.grand td.lbl { font-style: normal; }
+
 .words {
-  padding: 2.2mm 3.4mm 2.6mm;
+  padding: var(--block-y) var(--block-x);
   border-bottom: 1px solid #222;
+  line-height: 1.3;
 }
-.words-lbl { font-size: 11pt; }
-.words-val { margin-top: 0.6mm; font-size: 11pt; }
-.balance-lbl { margin-top: 1.6mm; }
-.bank { padding: 2.2mm 3.4mm 2.4mm; font-size: 11pt; }
-.block-h { font-size: 11pt; font-weight: 700; }
+.words-lbl { font-weight: 700; }
+.balance-lbl { margin-top: 0.8mm; }
+
+.bank { padding: var(--block-y) var(--block-x); }
+.block-h { font-weight: 700; }
 .bank-grid {
   display: grid;
-  grid-template-columns: 1.35fr 0.85fr;
-  margin-top: 0.8mm;
-  font-size: 11pt;
-  line-height: 1.35;
+  grid-template-columns: auto 1fr auto 1fr;
+  column-gap: 2mm;
+  row-gap: 0.2mm;
+  margin: 0.6mm 0 0;
+  line-height: 1.3;
 }
+.bank-grid dt::after { content: " :"; }
+.bank-grid dd { margin: 0; }
+
 .signoff {
   display: grid;
   grid-template-columns: 1.2fr 0.8fr;
+  min-height: var(--sign-h);
   border-top: 1px solid #222;
-  min-height: 34mm;
 }
-.decl { padding: 2.4mm 3.4mm 3mm; border-right: 1px solid #222; }
-.decl-body { margin-top: 1.2mm; white-space: pre-wrap; line-height: 1.35; }
+.decl { padding: var(--block-y) var(--block-x); border-right: 1px solid #222; }
+.decl-body { margin-top: 0.8mm; white-space: pre-wrap; line-height: 1.3; }
 .sign {
-  padding: 2.2mm 2.4mm 2.6mm;
   display: flex;
   flex-direction: column;
+  padding: var(--block-y) 2.4mm;
   text-align: center;
 }
-.for-line { font-size: 11pt; font-weight: 700; }
+.for-line { font-weight: 700; }
 .sign-space {
-  flex: 1;
-  min-height: 16mm;
   display: flex;
+  flex: 1;
+  min-height: 11mm;
   align-items: flex-end;
   justify-content: center;
-  padding-bottom: 1mm;
+  padding-bottom: 0.6mm;
 }
-.sign-img { max-width: 92%; max-height: 14mm; object-fit: contain; }
-.sign-label { font-size: 11pt; }
+.sign-img { max-width: 92%; max-height: 13mm; object-fit: contain; }
 .gen-note {
-  margin: 3.2mm 0 0;
+  margin: 1.8mm 0 0;
   text-align: center;
   font-size: 8.5pt;
   line-height: 1.2;
@@ -479,18 +625,26 @@
   text-align: center;
 }
 .gst-items thead th:last-child { border-right-color: #8fa56a; }
-.gst-col-sno { width: 18.2mm; }
-.gst-col-desc { width: 60.25mm; }
-.gst-col-hsn { width: 24.73mm; }
-.gst-col-qty { width: 17.61mm; }
-.gst-col-rate { width: 16.76mm; }
-.gst-col-sq { width: 18.76mm; }
-.gst-col-amt { width: 23.59mm; }
+/* Same 179.9mm frame as the Excel original; S.No gives width to Amount so
+   large totals such as 13,19,736.00 fit without crowding. */
+.gst-col-sno { width: 11mm; }
+.gst-col-desc { width: 60.6mm; }
+.gst-col-hsn { width: 20mm; }
+.gst-col-qty { width: 18.5mm; }
+.gst-col-rate { width: 19mm; }
+.gst-col-sq { width: 16mm; }
+.gst-col-amt { width: 34.8mm; }
+.gst-items .gst-desc.gst-desc-sm { font-size: 9.5pt; }
+.gst-items .gst-desc.gst-desc-xs { font-size: 8pt; }
 .gst-items tbody tr,
 .gst-items tbody td { height: 4.93mm; }
 .gst-items tbody td { border-bottom: none; }
 .gst-items tfoot tr:first-child td { border-top: 1px solid #9a9a9a; }
-.gst-items .gst-ctr { text-align: center; }
+.gst-items .gst-ctr {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .gst-items .gst-desc {
   overflow: hidden;
   text-align: center;
@@ -522,6 +676,14 @@
 }
 .gst-items tfoot tr.gst-grand td { font-weight: 700; }
 .gst-gap { height: 5.08mm; }
+.gst-continued {
+  margin-top: auto;
+  padding: 1.6mm 3mm;
+  border-top: 1px solid #9a9a9a;
+  font-size: 10pt;
+  font-style: italic;
+  text-align: right;
+}
 .gst-words {
   height: 10.25mm;
   padding: 0.9mm 1.8mm 0.9mm 0.7mm;
@@ -680,10 +842,8 @@
   [data-sonner-toaster] { display: none !important; }
   html, body {
     width: 210mm !important;
-    height: 297mm !important;
     margin: 0 !important;
     padding: 0 !important;
-    overflow: hidden !important;
     background: #fff !important;
   }
   .desk { display: none !important; }
@@ -694,23 +854,24 @@
     width: 210mm !important;
     pointer-events: auto !important;
   }
-  .print-frame {
+  .print-frame { width: 210mm !important; }
+  .sheet-stack { gap: 0 !important; }
+  .sheet-measure { display: none !important; }
+  .sheet {
     width: 210mm !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+  }
+  .sheet-page,
+  .sheet.gst-sheet {
     height: 297mm !important;
-    overflow: hidden !important;
-    break-after: avoid;
-    page-break-after: avoid;
     break-inside: avoid;
     page-break-inside: avoid;
   }
-  .sheet {
-    width: 210mm !important;
-    min-height: 0 !important;
-    height: auto !important;
-    padding: 11mm 14.5mm 12mm !important;
-    margin: 0 !important;
-    box-shadow: none !important;
-    transform-origin: top left;
+  .sheet-page + .sheet-page,
+  .gst-sheet + .gst-sheet {
+    break-before: page;
+    page-break-before: always;
   }
   .sheet.gst-sheet {
     width: 210mm !important;

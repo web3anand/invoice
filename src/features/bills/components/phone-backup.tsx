@@ -3,7 +3,6 @@ import {
   CloudDownload,
   CloudUpload,
   Download,
-  FolderArchive,
   Loader2,
   Upload,
 } from "lucide-react";
@@ -19,6 +18,7 @@ import {
   setGoogleClientId,
 } from "@/features/bills/drive-backup";
 import { useBills } from "@/features/bills/store";
+import { inputClass, btnPrimary, btnGhost } from "@/features/bills/components/ui";
 
 function when(iso: string): string {
   if (!iso) return "Not backed up to Google yet";
@@ -27,12 +27,6 @@ function when(iso: string): string {
   return `Last Google backup ${date.toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "numeric", minute: "2-digit" })}`;
 }
 
-const inputClass =
-  "min-h-10 w-full min-w-0 rounded-xl border border-line/80 bg-field/80 px-3.5 py-2 text-sm text-ink outline-none transition-all duration-200 placeholder:text-muted/60 shadow-[inset_0_1px_2px_rgba(0,0,0,0.02)] hover:border-olive/40 hover:bg-surface focus-visible:border-olive focus-visible:bg-surface focus-visible:ring-4 focus-visible:ring-olive/10";
-const btnPrimary =
-  "inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-olive px-4 text-sm font-semibold text-white shadow-[0_2px_10px_-2px_rgba(101,77,40,0.45),inset_0_1px_0_rgba(255,255,255,0.25)] transition-all duration-200 hover:bg-olive-deep hover:shadow-[0_4px_14px_-2px_rgba(101,77,40,0.55)] active:scale-[0.97] active:bg-olive-deep disabled:opacity-40 disabled:pointer-events-none";
-const btnGhost =
-  "inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-line/85 bg-surface/90 px-3.5 text-sm font-medium text-ink shadow-[0_1px_2px_rgba(0,0,0,0.04),inset_0_1px_0_rgba(255,255,255,0.8)] transition-all duration-200 hover:border-olive/40 hover:bg-hover active:scale-[0.97] active:bg-active disabled:opacity-40 disabled:pointer-events-none";
 
 export function PhoneBackup() {
   const [note, setNote] = useState("");
@@ -84,25 +78,19 @@ export function PhoneBackup() {
   }
 
   return (
-    <section className="beui-card rounded-3xl p-5 shadow-xs sm:p-6">
-      <div className="flex items-start gap-3">
-        <div className="grid size-10 shrink-0 place-items-center rounded-2xl bg-cream text-olive shadow-2xs border border-line/50">
-          <FolderArchive className="size-5" />
-        </div>
+    <section className="rounded-3xl bg-surface p-5 sm:p-6">
+      <div>
         <div>
-          <h2 className="text-xl font-bold tracking-tight text-ink">Extra Backups</h2>
-          <p className="mt-0.5 text-xs text-muted leading-relaxed">
-            Automatic cloud syncing is already active. This optional tool creates manual offline snapshot files or backups to Google Drive.
+          <h2 className="text-base font-semibold text-ink">Backups</h2>
+          <p className="mt-0.5 text-xs text-muted">
+            Optional. Keep a copy in Google Drive or as a file on this device.
           </p>
         </div>
       </div>
 
-      <div className="mt-4 rounded-2xl border border-line/60 bg-field/60 p-3">
-        <span className="block text-xs font-semibold text-muted">Drive Status</span>
-        <span className="mt-0.5 block text-sm font-medium text-ink">{when(last)}</span>
-      </div>
+      <p className="mt-3 text-xs text-muted">Last Drive backup: <span className="text-ink">{when(last)}</span></p>
 
-      <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+      <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
         <button
           type="button"
           className={btnPrimary}
@@ -119,7 +107,7 @@ export function PhoneBackup() {
           ) : (
             <CloudUpload className="size-4" />
           )}
-          Google Drive Backup
+          Back up to Drive
         </button>
         <button
           type="button"
@@ -143,11 +131,11 @@ export function PhoneBackup() {
           onClick={() => downloadBackup()}
         >
           <Download className="size-4" />
-          Save Backup JSON File
+          Download backup file
         </button>
         <label className={`${btnGhost} cursor-pointer`}>
           <Upload className="size-4" />
-          <span>Restore Backup File</span>
+          <span>Restore from file</span>
           <input
             type="file"
             accept="application/json"
@@ -168,23 +156,21 @@ export function PhoneBackup() {
       </div>
 
       {note ? (
-        <p className="mt-3 rounded-xl bg-cream/70 p-2.5 text-xs font-medium text-ink border border-line">
+        <p className="mt-3 text-xs text-muted">
           {note}
         </p>
       ) : null}
 
-      <details className="mt-4 border-t border-line/60 pt-3 group">
-        <summary className="flex cursor-pointer items-center text-sm font-semibold text-ink transition-colors hover:text-olive">
-          Google Drive API Settings
+      <details className="mt-4 border-t border-line pt-3">
+        <summary className="flex cursor-pointer items-center text-sm font-medium text-ink">
+          Google Drive settings
         </summary>
-        <p className="mt-1.5 text-xs text-muted leading-relaxed">
+        <p className="mt-1.5 text-xs text-muted">
           To enable automated Google Drive sync, register a Web Client ID in Google Cloud Console with your app's origin URL authorized.
         </p>
         <div className="mt-3">
           <label className="block">
-            <span className="mb-1 block text-xs font-semibold text-muted uppercase tracking-wider">
-              Google Client ID
-            </span>
+            <span className="mb-1 block text-xs font-medium text-muted">Google client ID</span>
             <input
               className={inputClass}
               value={clientId}
@@ -203,13 +189,13 @@ export function PhoneBackup() {
                 setNote("Google client ID saved on this device.");
               }}
             >
-              Save Client ID
+              Save client ID
             </button>
           </div>
           <label className="mt-3 flex cursor-pointer items-center gap-2.5 text-sm font-medium text-ink select-none">
             <input
               type="checkbox"
-              className="size-4 rounded accent-olive"
+              className="size-4 rounded accent-accent"
               checked={auto}
               onChange={(event) => {
                 setDriveAuto(event.target.checked);

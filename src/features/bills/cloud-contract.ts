@@ -7,7 +7,6 @@ import type { Bill, Customer, Line, Profile, SizePart } from "@/features/bills/m
  * parsed here before it is written — the browser is never trusted blindly.
  */
 
-const shortText = z.string().max(4000).default("");
 const quantityText = z.string().max(40).default("");
 const idText = z.string().min(1).max(200);
 
@@ -27,6 +26,7 @@ export const lineSchema = z.object({
   sqft: quantityText,
   manual: z.boolean().default(false),
   manualAmount: quantityText,
+  charge: z.enum(["sqft", "fixed"]).optional(),
 });
 
 export const billSchema = z.object({
@@ -44,6 +44,7 @@ export const billSchema = z.object({
   vehicleNumber: z.string().max(40).default(""),
   destination: z.string().max(200).default(""),
   copyType: z.enum(["original", "transport"]).default("original"),
+  gstEnabled: z.boolean().default(false),
   lines: z.array(lineSchema).max(120).default([]),
   advance: quantityText,
   updatedAt: z.number().int().nonnegative().default(0),

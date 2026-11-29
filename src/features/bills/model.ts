@@ -1,4 +1,4 @@
-import { formatSq, inrWords, parseNum, round2 } from "@/features/bills/money";
+import { formatInr, formatSq, inrWords, parseNum, round2 } from "@/features/bills/money";
 
 export type DocKind = "invoice" | "quotation" | "gst";
 export type CopyType = "original" | "transport";
@@ -8,6 +8,13 @@ export type SizePart = {
   size: string;
   quantity: string;
 };
+
+/**
+ * How a line is charged. "sqft": Sq.ft × rate (ceilings, panelling, doors).
+ * "fixed": the rate is the line amount, charged once (transport, labour);
+ * quantity is printed for reference only.
+ */
+export type ChargeMode = "sqft" | "fixed";
 
 export type Line = {
   id: string;
@@ -19,6 +26,8 @@ export type Line = {
   sqft: string;
   manual: boolean;
   manualAmount: string;
+  /** Missing on lines saved before the switch existed; see chargeMode(). */
+  charge?: ChargeMode;
 };
 
 export type Bill = {
@@ -36,6 +45,8 @@ export type Bill = {
   vehicleNumber: string;
   destination: string;
   copyType: CopyType;
+  /** Adds 9% CGST + 9% SGST to an invoice or quotation. GST invoices always have it. */
+  gstEnabled: boolean;
   lines: Line[];
   advance: string;
   updatedAt: number;
@@ -202,26 +213,42 @@ export function declarationFor(profile: Profile, kind: DocKind): string {
   return kind === "quotation" ? profile.declarationQuote : profile.declarationInvoice;
 }
 
+export function safeUUID(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    try {
+      return crypto.randomUUID();
+    } catch {
+      /* Fallback for non-secure contexts */
+    }
+  }
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === "x" ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
 export function wordsLabel(kind: DocKind): string {
   if (kind === "gst") return "Amount chargeable ( in words )";
   return kind === "quotation" ? "Amount Quoted (in words)" : "Amount Chargeable (in words)";
 }
 
 export function blankSize(quantity = "1"): SizePart {
-  return { id: crypto.randomUUID(), size: "", quantity: quantity.trim() || "1" };
+  return { id: safeUUID(), size: "", quantity: quantity.trim() || "1" };
 }
 
 export function blankLine(kind?: DocKind): Line {
   return {
-    id: crypto.randomUUID(),
+    id: safeUUID(),
     description: "",
     hsn: "",
     sizes: kind === "quotation" ? [blankSize()] : [],
     quantity: "1",
     rate: "",
-    sqft: "-",
+    sqft: kind === "quotation" ? "" : "-",
     manual: false,
     manualAmount: "",
+    charge: kind === "quotation" ? "sqft" : "fixed",
   };
 }
 
@@ -250,6 +277,7 @@ export function sampleBill(
     vehicleNumber: "",
     destination: "",
     copyType: "original",
+    gstEnabled: false,
     lines: [
       {
         id: lineId,
@@ -270,7 +298,7 @@ export function sampleBill(
 
 export function blankBill(kind: DocKind): Bill {
   return {
-    id: crypto.randomUUID(),
+    id: safeUUID(),
     kind,
     date: todayISO(),
     number: "",
@@ -284,6 +312,7 @@ export function blankBill(kind: DocKind): Bill {
     vehicleNumber: "",
     destination: kind === "gst" ? "Thoothukudi" : "",
     copyType: "original",
+    gstEnabled: false,
     lines: [blankLine(kind)],
     advance: "",
     updatedAt: Date.now(),
@@ -358,18 +387,32 @@ export function measuresFromSizes(sizes: SizePart[]): { sqft: string; quantity: 
   return { sqft: String(area), quantity: String(pieces) };
 }
 
+/**
+ * The line's charge mode. Lines saved before the switch existed keep their old
+ * meaning so issued totals never change: a number in Sq.ft is per sq.ft,
+ * anything else ("-", blank, 0) is a fixed amount.
+ */
+export function chargeMode(line: Line): ChargeMode {
+  if (line.charge === "sqft" || line.charge === "fixed") return line.charge;
+  return sqMultiplier(line.sqft) === null ? "fixed" : "sqft";
+}
+
 export function lineAmount(line: Line): number {
   if (line.manual) return round2(parseNum(line.manualAmount));
   const rate = parseNum(line.rate);
-  const sq = sqMultiplier(line.sqft);
-  if (sq === null) return round2(rate);
-  return round2(sq * rate);
+  if (chargeMode(line) === "fixed") return round2(rate);
+  return round2((sqMultiplier(line.sqft) ?? 0) * rate);
 }
 
+/** How the line amount is worked out, with the real numbers, e.g. "595 sq.ft × ₹80". */
 export function lineFormula(line: Line): string {
-  if (line.manual) return "Typed amount";
-  if (sqMultiplier(line.sqft) === null) return "Rate";
-  return "Sq.ft × Rate";
+  if (line.manual) return "Amount typed by hand";
+  const rate = parseNum(line.rate);
+  if (!rate) return "Enter a rate";
+  if (chargeMode(line) === "fixed") return "Fixed amount, charged once";
+  const sq = sqMultiplier(line.sqft);
+  if (sq === null) return "Enter sizes or Sq.ft";
+  return `${sq} sq.ft × ₹${formatInr(rate)}`;
 }
 
 export function billTotal(bill: Bill): number {
@@ -397,9 +440,14 @@ export function gstTotals(bill: Bill): GstTotals {
   return { taxable, cgst, sgst, gross, rounded, roundOff: round2(rounded - gross) };
 }
 
-/** The amount a customer actually pays: tax-inclusive for GST, taxable otherwise. */
+/** True when the document adds CGST + SGST: always for GST invoices, optional otherwise. */
+export function hasGst(bill: Bill): boolean {
+  return bill.kind === "gst" || bill.gstEnabled;
+}
+
+/** The amount a customer actually pays: tax-inclusive when GST applies, taxable otherwise. */
 export function billGrandTotal(bill: Bill): number {
-  return bill.kind === "gst" ? gstTotals(bill).rounded : billTotal(bill);
+  return hasGst(bill) ? gstTotals(bill).rounded : billTotal(bill);
 }
 
 export function billAdvance(bill: Bill): number {
@@ -423,7 +471,7 @@ export function normalizeCustomer(raw: Partial<Customer> | undefined): Customer 
   const name = (raw.name ?? "").trim();
   if (!name) return null;
   return {
-    id: raw.id || crypto.randomUUID(),
+    id: raw.id || safeUUID(),
     name,
     address: raw.address ?? "",
     phone: raw.phone ?? "",
@@ -447,7 +495,7 @@ export function linkCustomers(docs: Bill[], saved: unknown): { docs: Bill[]; cus
     if (!customer) customer = customers.find((item) => sameCustomer(item.name, name));
     if (!customer) {
       customer = {
-        id: doc.customerId || crypto.randomUUID(),
+        id: doc.customerId || safeUUID(),
         name,
         address: doc.buyer,
         phone: doc.phone,
